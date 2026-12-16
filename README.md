@@ -86,8 +86,14 @@ The top-level help menu is:
 
 - [`screen`](https://camilogarciabotero.github.io/phu/commands/screen/): Find contigs that carry given protein families: your own HMMs, or Pfam, KOfam, PHROG, ECOD and dbCAN families by name.
 - [`jack`](https://camilogarciabotero.github.io/phu/commands/jack/): Find contigs carrying relatives of seed proteins (yours, or PHROG families) by iterative search with jackhmmer.
-- [`avger`](https://camilogarciabotero.github.io/phu/commands/avger/): Predict proteins, annotate them against Pfam, KOfam and PHROG, and score putative auxiliary viral genes.
+- [`avger`](https://camilogarciabotero.github.io/phu/commands/avger/): Predict proteins, annotate them against Pfam, KOfam, PHROG and dbCAN, and score putative auxiliary viral genes.
 - [`cluster`](https://camilogarciabotero.github.io/phu/commands/cluster/): Cluster viral sequences into vOTUs, dereplicated representatives, or genus- and species-level groups.
+
+`avger` uses half the strict Pfam GA and KOfam score cutoffs and can rescue
+reference-supported noncandidates using IGUA neighbourhood families.
+Strict hits must cover at least 40% of both model and protein; use
+`--min-coverage 0.5` for the previous default. Context is required and calls
+remain putative.
 
 For screening pass/fail and threshold rules, see [Screen thresholds](https://camilogarciabotero.github.io/phu/screen-thresholds/).
 

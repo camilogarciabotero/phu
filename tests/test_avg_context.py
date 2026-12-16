@@ -1,6 +1,5 @@
 import json
 import random
-import shutil
 from pathlib import Path
 
 import pytest
@@ -70,6 +69,11 @@ def test_shared_neighbourhoods_share_a_family_and_flanks_are_summarised(tmp_path
     assert rows["a|3"]["gcf_id"] == rows["b|4"]["gcf_id"] != rows["c|3"]["gcf_id"]
     assert rows["a|3"]["gcf_windows"] == 2 and rows["a|3"]["gcf_contigs"] == 2
     assert rows["a|3"]["gcf_predictions"] == 1
+    assert rows["a|3"]["pfam_window_avl"] == 2.0
+    assert rows["a|3"]["pfam_gcf_avl"] == 2.0
+    assert rows["a|3"]["pfam_gcf_scored_windows"] == 1
+    assert rows["a|3"]["gcf_pass"] is False
+    assert rows["c|3"]["gcf_pass"] is False
     assert (rows["a|3"]["genes_left"], rows["a|3"]["genes_right"]) == (2, 2)
     assert len(records) == 3 and result.gcfs == 2
     assert result.versions.keys() == {"igua", "pymmseqs", "gb-io"}
@@ -106,7 +110,40 @@ def test_a_window_at_a_contig_end_is_short_on_that_side(tmp_path):
     assert row["gcf_id"]
 
 
-def test_context_failure_warns_and_keeps_the_avg_outputs(monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize(("b_vl", "passes"), [(4.0, True), (3.8, False)])
+def test_gcf_mean_weights_windows_not_genes(monkeypatch, tmp_path, b_vl, passes):
+    fasta, genes = _contigs(tmp_path)
+    monkeypatch.setattr(
+        ctx,
+        "_run_igua",
+        lambda records, workdir, threads: {
+            "cluster_id": [r.name for r in records],
+            "gcf_id": ["GCF1"] * len(records),
+        },
+    )
+    result, _ = ctx.build_context(
+        contigs_path=fasta,
+        genes=genes,
+        anchors={"a|3": "candidate", "b|4": "candidate", "c|3": "candidate"},
+        scores={
+            "a|2": {"pfam": (1, 2.0)},
+            "a|3": {"pfam": (1, 2.0), "kofam": (1, 2.9)},
+            "b|4": {"pfam": (1, b_vl)},
+        },
+        flank=2,
+        threads=1,
+        workdir=tmp_path,
+    )
+    rows = {r["protein_id"]: r for r in result.neighborhoods}
+    assert rows["a|3"]["pfam_window_scored_genes"] == 2
+    assert rows["c|3"]["pfam_window_avl"] == ""
+    assert rows["c|3"]["pfam_gcf_scored_windows"] == 2
+    assert rows["c|3"]["pfam_gcf_avl"] == pytest.approx((2 + b_vl) / 2)
+    assert rows["c|3"]["kofam_gcf_avl"] == 2.9
+    assert rows["c|3"]["gcf_pass"] is passes
+
+
+def test_context_failure_stops_calling(monkeypatch, tmp_path):
     from test_avg import _phrog_outputs
     from phu.commands import avger as avg
 
@@ -114,13 +151,8 @@ def test_context_failure_warns_and_keeps_the_avg_outputs(monkeypatch, tmp_path, 
         raise RuntimeError("no mmseqs")
 
     monkeypatch.setattr(avg, "build_context", broken)
-    _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
-    assert "neighbourhood context skipped" in capsys.readouterr().err
-    assert len((out / "avg-predictions.tsv").read_text().splitlines()) == 2
-    assert not (out / "detailed" / "context-neighborhoods.tsv").exists()
-    run = json.loads((out / ".phu" / "run.json").read_text())
-    assert run["context"]["status"] == "failed"
-    assert "no mmseqs" in run["context"]["error"]
+    with pytest.raises(RuntimeError, match="no mmseqs"):
+        _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
 
 
 def test_context_flank_must_be_positive(tmp_path):
@@ -181,24 +213,20 @@ CONTEXT_FILES = (
 )
 
 
-def test_no_context_removes_context_files_left_by_an_earlier_run(monkeypatch, tmp_path):
+def test_context_outputs_are_always_recorded(monkeypatch, tmp_path):
     from test_avg import _phrog_outputs
 
     _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
     assert all((out / "detailed" / name).exists() for name in CONTEXT_FILES)
-    shutil.rmtree(tmp_path / "phrog")  # the helper recreates its fixture folder
-    _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2", context=False)
-    assert not any((out / "detailed" / name).exists() for name in CONTEXT_FILES)
     run = json.loads((out / ".phu" / "run.json").read_text())
-    assert run["context"] == {"enabled": False}
-    assert not any("context" in key for key in run["output_counts"])
+    assert run["context"]["enabled"] is True
+    assert run["context"]["status"] == "completed"
+    assert run["parameters"]["context"] is True
     header = (out / "avg-predictions.tsv").read_text().splitlines()
-    assert header[1].split("\t")[header[0].split("\t").index("context_gcf")] == ""
+    assert header[1].split("\t")[header[0].split("\t").index("context_gcf")]
 
 
-def test_a_failed_context_export_warns_and_still_writes_the_metadata(
-    monkeypatch, tmp_path, capsys
-):
+def test_failed_context_export_stops_calling(monkeypatch, tmp_path):
     from test_avg import _phrog_outputs
     from phu.commands import avger as avg
 
@@ -207,13 +235,5 @@ def test_a_failed_context_export_warns_and_still_writes_the_metadata(
         raise OSError("disk full")
 
     monkeypatch.setattr(avg, "write_genbank", broken)
-    _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
-    assert "neighbourhood context not written" in capsys.readouterr().err
-    assert not any((out / "detailed" / name).exists() for name in CONTEXT_FILES)
-    run = json.loads((out / ".phu" / "run.json").read_text())
-    assert (
-        run["context"]["status"] == "failed" and "disk full" in run["context"]["error"]
-    )
-    assert (out / "output-info.txt").exists()
-    rows = (out / "avg-predictions.tsv").read_text().splitlines()
-    assert rows[1].split("\t")[rows[0].split("\t").index("context_gcf")] == ""
+    with pytest.raises(OSError, match="disk full"):
+        _phrog_outputs(monkeypatch, tmp_path, "phrog_2")

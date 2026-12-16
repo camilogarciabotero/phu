@@ -1,7 +1,7 @@
 # avger
 
 `phu avger` predicts proteins from trusted viral contigs and annotates them
-against the complete Pfam, KOfam and PHROG databases, then applies the provisional AVG
+against Pfam, KOfam, PHROG and dbCAN, then applies the provisional AVG
 candidate and curation workflow. It writes deterministic TSV tables for all
 genes, candidates, predictions, and supporting evidence.
 
@@ -92,17 +92,11 @@ phu avger -i contigs.fa -o phu-avger
 │                                                          align, every        │
 │                                                          database (0 turns   │
 │                                                          it off)             │
-│                                                          [default: 0.5]      │
+│                                                          [default: 0.4]      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Context ────────────────────────────────────────────────────────────────────╮
-│ --context          --no-context                        Group candidate       │
-│                                                        neighbourhoods into   │
-│                                                        gene cluster families │
-│                                                        (IGUA) and summarise  │
-│                                                        flank scores          │
-│                                                        [default: context]    │
 │ --context-flank                    <int range> [x>=1]  Genes taken on each   │
-│                                                        side of a candidate   │
+│                                                        side of an anchor     │
 │                                                        for its neighbourhood │
 │                                                        [default: 5]          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -111,28 +105,52 @@ phu avger -i contigs.fa -o phu-avger
 The exact spacing and formatting may vary slightly with the Typer/Rich version
 installed locally.
 
-The command requires prepared Pfam, KOfam, PHROG and AVG reference databases.
-It reuses the shared prediction cache. KOfam hits use the thresholds and score
-types from `ko_list`; Pfam hits use model GA cutoffs; PHROG hits need a bit
+The command requires prepared Pfam, KOfam, dbCAN, AVG and, unless disabled,
+PHROG reference databases.
+It reuses the shared prediction cache. Strict KOfam hits use half the thresholds
+and score types from `ko_list`; strict Pfam hits use half both model GA cutoffs;
+PHROG hits need a bit
 score of at least 60. On top of its own thresholds, every strict hit, in
-every database, must align over at least 50% of both the model and the
+every database, must align over at least 40% of both the model and the
 protein (`--min-coverage`; `0` turns it off). Candidate scoring uses
 the AVG reference database's V-score and VL-score tables.
+The relaxed scoring search is unchanged. Halving Pfam GA is an experimental
+phu policy, not CheckAMG's Pfam criterion.
+
+## dbCAN CAZyme evidence
+
+`avger` searches the canonical dbCAN CAZyme models by default. A hit must have
+an independent E-value below `1e-15` for its best-scoring included domain
+and model coverage greater than 35%, as in `screen`. The strict
+`--min-coverage` rule also applies to both model and protein coverage
+(default 40%); coverage combines reported domains without double-counting
+overlaps. `--scoring-evalue` does not control this dbCAN search.
+
+All passing families on a protein are retained. Their normalized identifiers
+are matched **exactly** to the dbCAN entries in the CheckAMG positive AMG and
+class-filter tables; a subfamily such as `GH5_2` does not inherit `GH5`
+evidence. Matching positive evidence can support a candidate's AMG class, and
+matching filters can block it under the selected filter mode. Consequently,
+classifications can change compared with versions without dbCAN evidence.
+
+dbCAN does not supply V/VL scores in the bundled reference: it does not
+contribute to contig AVL or change the existing Pfam/KOfam/PHROG candidate
+rule. A strict positive dbCAN hit can support GCF rescue. The CAZyme hit and family-level function
+alone do not establish that the gene is an auxiliary viral gene.
 
 ## PHROG
 
 PHROG (Terzian et al., 2021) groups the proteins of prokaryotic viruses into
 families. Many phage proteins have no Pfam or KOfam match, so PHROG gives
 `avger` evidence for genes the other two databases leave blank. It is searched
-by default; `--no-phrog` skips it, which saves the largest of the three
-searches.
+by default; `--no-phrog` skips its search.
 
 PHROG takes part in every step, the same way Pfam and KOfam do:
 
 - **Scoring.** The best PHROG hit of each protein at E-value `1e-5` supplies
     its V-score and VL-score, and the contig's PHROG AVL is their average.
-- **Candidates.** A gene is a candidate when the candidate rule holds in at
-    least one of the three databases.
+- **Candidates.** The original candidate rule can hold in any of the three
+    databases; GCF context can also admit a strict reference-supported gene.
 - **Annotation.** PHROG has no curated per-model cutoffs. A PHROG annotation
     is reported, and used for classification, when the hit scores at least 60
     bits (CheckAMG's cutoff) and passes the coverage rule, which applies to
@@ -152,11 +170,11 @@ The `phrog_model_coverage` and `phrog_protein_coverage` columns are the
 fractions of the model and of the protein that the hit's domains cover.
 
 **Coverage rule.** Every strict hit, whatever its database, must align over
-at least 50% of both the model and the protein (`--min-coverage`; `0` turns
+at least 40% of both the model and the protein (`--min-coverage`; `0` turns
 it off). Coverage is computed as CheckAMG computes it: every reported domain
-of the hit counts, and overlapping domains are counted once. CheckAMG applies
-the same rule with a default of 40%. The relaxed scoring track never uses
-coverage.
+of the hit counts, and overlapping domains are counted once. The relaxed
+scoring track never uses coverage.
+To restore the previous phu behavior, use `--min-coverage 0.5`.
 
 ## Scientific interpretation
 
@@ -206,7 +224,7 @@ decision layer:
     selected `--mode`, `--ttable`, and length filters affect which proteins enter
     downstream annotation.
 - **Profile annotation:** HMMER, accessed through PyHMMER, supplies profile-HMM
-    searches. Pfam model cutoffs, KOfam's KO-specific thresholds and fixed PHROG
+    searches. Half Pfam model cutoffs, half KOfam's KO-specific thresholds and fixed PHROG
     score and coverage cutoffs are used as annotation criteria; a passing profile match is not, by itself, evidence of
     an AVG.
 - **Viral-family evidence:** V-Score-Search motivates the use of family-level
@@ -254,9 +272,8 @@ experimental or ecological validation (Iuchi et al., 2023).
 
 `avger` separates three kinds of evidence:
 
-1. **Annotation evidence:** a predicted protein has a Pfam, KOfam or PHROG profile
-    match that passes the database-specific score threshold and independent
-    E-value cutoff (`1e-5` by default).
+1. **Annotation evidence:** a predicted protein has a Pfam, KOfam, PHROG or
+    dbCAN profile match passing its database-specific criteria.
 2. **Viral-family evidence:** the matched protein family has a V-score in the
     V-Score-Search table. Higher V-scores indicate stronger virus association
     for the family; they are not proof that every individual protein is viral.
@@ -275,10 +292,10 @@ criteria. `avger` does not silently apply them to individual proteins; the
 input contigs should therefore already have a documented viral-sequence
 assessment.
 
-Thus, a candidate (a `true` in the `rule_avg_candidate` column) is an **AVG
-candidate record**, not a confirmed AVG call. A named
+Thus, an original candidate (`rule_avg_candidate` is `true`) or a GCF-rescued
+candidate is an **AVG candidate record**, not a confirmed AVG call. A named
 classification requires an internal AVG rule that combines the relevant
-KOfam/Pfam evidence, V-score support where appropriate, and the already-
+functional evidence, V-score support where appropriate, and the already-
 established viral context.
 Passing a viral AV/AVᴸ cutoff does not by itself make a gene an AVG.
 
@@ -287,7 +304,7 @@ Passing a viral AV/AVᴸ cutoff does not by itself make a gene an AVG.
 | Output situation | Scientific meaning |
 | --- | --- |
 | Row in `avg-predictions.tsv` | Candidate received a final curated AVG class |
-| Row in `detailed/filtered-candidates.tsv` | Candidate passed the AVL/V/VL predicate, but no final class was assigned or classes conflicted |
+| Row in `detailed/filtered-candidates.tsv` | Original or GCF-rescued candidate received no final class or classes conflicted |
 | Row in `detailed/gene-annotations.tsv` | Predicted gene, including strict annotation fields and any scoring evidence |
 
 V-scores should not be treated as universal protein-level probability cutoffs.
@@ -339,13 +356,16 @@ database-specific candidate is true. The cutoffs are configurable with `--scaffo
 ```mermaid
 flowchart TD
     A[Trusted viral contigs] --> B[Predict proteins]
-    B --> C[Annotate against Pfam, KOfam and PHROG]
+    B --> C[Annotate against Pfam, KOfam, PHROG and dbCAN]
     C --> D[Relaxed and strict annotation tracks]
     D --> E[Average relaxed VL-scores per contig and database]
     E --> F{AVL > cutoff and gene VL < cutoff and gene V < cutoff?}
-    F -->|No| G[Not a Zhou candidate]
+    F -->|No| G[Not an original candidate]
     F -->|Yes| H[rule_avg_candidate]
     H --> I[Match positive AVG reference evidence]
+    G --> R{Strict positive evidence and passing GCF?}
+    R -->|Yes| I
+    R -->|No| O
     I --> J[Apply AMG weight threshold]
     J --> K[Apply standard, strict, or no class filters]
     K --> L{Final named class?}
@@ -357,14 +377,16 @@ flowchart TD
     O --> Q[Metadata: .phu/run.json]
 ```
 
-The Pfam, KOfam and PHROG branches represented by this flow are independent;
+The Pfam, KOfam and PHROG scoring branches represented by this flow are independent;
 their AVL values are never mixed. AVL is therefore an active candidate-selection
-criterion, not merely a reported summary value.
+criterion, not merely a reported summary value. dbCAN contributes strict
+functional and filter evidence, not AVL scores.
 
 ## Neighbourhood context
 
-By default (`--context`), `avger` also describes where each candidate sits.
-For every candidate, predicted or filtered, it takes a window of the gene and
+`avger` builds windows for all original candidates
+and all genes with a strict positive reference hit. For each anchor it takes
+a window of the gene and
 up to `--context-flank` genes on each side (default `5`; fewer at a contig
 end) and:
 
@@ -384,16 +406,31 @@ end) and:
   separate check, for example by aligning the windows in
   `context-windows.gbk`.
 
+For each window and each scoring database, mean VL includes the anchor and
+all scored genes in its window; missing scores are excluded. The family mean
+is the equally weighted mean of scored window means for that database. A
+family passes if any of its Pfam, KOfam or PHROG means is at least 3. Fully
+unscored families fail. Overlapping windows are not independent observations.
+An original noncandidate with its own strict positive-reference hit is admitted
+when its family passes; the existing AMG-weight and class filters still apply.
+This adds to the original candidate rule, but the independently changed strict
+thresholds and dbCAN evidence can change or filter prior classifications.
+`gcf_rescued` marks this admission, while `rule_avg_candidate` and
+`candidate_databases` retain their original meaning. For rescued genes without
+a candidate database, the prediction's candidate score fields are empty.
+
 The family of each candidate is added to `avg-predictions.tsv` and
 `filtered-candidates.tsv` (`context_gcf`, and for predictions the family's
-size in windows and contigs). Context is descriptive: it does not change
-which genes are candidates or predictions.
+size in windows and contigs). Window and family means, counts, and pass status
+are recorded in `context-neighborhoods.tsv`.
 
-If the context step fails, including while writing its files, `avger` warns,
-writes every other output without the context files or columns, and records
-the error under `context` in `.phu/run.json`. `--no-context` skips the step.
-Either way, context files left in the output folder by an earlier run are
-removed, so the folder never mixes runs.
+Context and rescue are required in both the CLI and Python API. The previous
+`--no-context` and `--context` switches and the Python `context` option have
+been removed. If context computation or export fails, the command fails
+instead of producing unauditable rescue calls.
+Windows stop at contig ends, including circular contigs. This is not CheckAMG's
+coding-base window or classifier. A reference accession absent from the pinned profiles cannot be recovered via
+that profile without a database update.
 
 ## Outputs
 
@@ -405,8 +442,8 @@ At the top level:
 
 - `avg-predictions.tsv`: **the main result.** One row per predicted auxiliary
     viral gene, with its class, the function and reference entries that
-    support it, the rule values that made it a candidate, and its best strict
-    hit per database.
+    support it, the rule values that made it a candidate, the best strict
+    Pfam/KOfam/PHROG hits and all passing dbCAN family IDs.
 - `contig-summary.tsv`: one row per contig, with gene counts, the AVL of each
     database, and candidate and prediction counts by class.
 - `avg-proteins.faa`: amino-acid sequences of the predicted genes; each
@@ -419,18 +456,19 @@ Under `detailed/`:
     V/VL scoring, AVL, candidate, curation, and classification fields. Each
     database has its own group of columns (`pfam_*`, `kofam_*`, `phrog_*`);
     the `phrog_*` columns are always present and are empty when PHROG was not
-    searched. Empty scoring fields mean that no matching AVG reference record
+    searched. `dbcan_ids` lists all passing dbCAN families. Empty scoring fields mean that no matching AVG reference record
     was available; they can prevent a gene from becoming a candidate.
 - `filtered-candidates.tsv`: candidates that did not become predictions, one
     row per gene, with the status and reason (no supported class, below the
     AMG weight, filtered, or a class conflict).
-- `avg-evidence.tsv`: audit records from relaxed/strict hits and reference matches.
+- `avg-evidence.tsv`: audit records from relaxed/strict hits and reference matches,
+    including dbCAN hit E-values and coverage; dbCAN V/VL fields are empty.
 - `hmm-hits-relaxed.tsv.gz` and `hmm-hits-strict.tsv.gz`: all annotation hits when
     `--keep-hits` is supplied.
-- `context-neighborhoods.tsv`: one row per candidate with its window (id,
+- `context-neighborhoods.tsv`: one row per anchor with its window (id,
     coordinates, genes on each side) and gene cluster family (id, windows,
-    contigs and predictions in it). Written unless `--no-context`.
-- `context-flanks.tsv`: per candidate, side and database, the flanking genes,
+    contigs and predictions in it).
+- `context-flanks.tsv`: per anchor, side and database, the flanking genes,
     scored genes, highest V-score and mean VL-score.
 - `context-windows.gbk`: the windows as GenBank records (the window id is the
     LOCUS name; each CDS carries the phu gene id as `/locus_tag`), e.g. for
@@ -441,7 +479,7 @@ parameters, database manifests, cache information, schema version, output
 counts, and timestamps. It is not needed to read the TSV results, but should
 be retained when runs need to be reproduced, compared, or audited.
 
-The Pfam, KOfam, PHROG and AVG databases install automatically on the first run (see
+The Pfam, KOfam, PHROG, dbCAN and AVG databases install automatically on the first run (see
 [Databases and Provenance](../databases.md)):
 
 ```bash

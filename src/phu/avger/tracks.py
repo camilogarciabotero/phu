@@ -27,12 +27,12 @@ def annotate_avg_tracks(
     relaxed_all_hits_path: Path | None = None,
     strict_all_hits_path: Path | None = None,
     phrog: bool = True,
-    min_coverage: float = 0.5,
+    min_coverage: float = 0.4,
 ) -> AvgAnnotationResults:
-    """Annotate complete Pfam, KOfam and (unless ``phrog`` is false) PHROG.
+    """Annotate Pfam, KOfam, dbCAN and (unless ``phrog`` is false) PHROG.
 
     The relaxed track uses only the independent E-value cutoff. The strict
-    track retains Pfam GA and KOfam adaptive thresholds, a PHROG bit score of
+    track uses half Pfam GA and KOfam adaptive thresholds, a PHROG bit score of
     at least 60, and in every database an alignment over at least
     ``min_coverage`` of both the model and the protein, for functional calls.
     """
@@ -64,10 +64,12 @@ def annotate_avg_tracks(
                 max_evalue=scoring_evalue,
                 keep_all_hits=keep_all_hits,
                 all_hits_path=strict_all_hits_path,
+                score_threshold_fraction=0.5,
                 min_coverage=min_coverage,
                 track="strict",
             ),
         ],
         phrog=phrog,
+        dbcan=True,
     )
     return AvgAnnotationResults(relaxed=relaxed, strict=strict)

@@ -62,8 +62,7 @@ class AvgConfig:
     gene_v_cutoff: float = 10.0
     scoring_evalue: float = 1e-5
     phrog: bool = True
-    min_coverage: float = 0.5
-    context: bool = True
+    min_coverage: float = 0.4
     context_flank: int = 5
 
     def __post_init__(self) -> None:
@@ -108,7 +107,7 @@ class AvgRunResult:
 
 def require_databases(phrog: bool = True) -> None:
     """Install the phu-db bundle unless the databases avger reads are in place."""
-    for name in ("pfam", "kofam", "avg") + (("phrog",) if phrog else ()):
+    for name in ("pfam", "kofam", "avg", "dbcan") + (("phrog",) if phrog else ()):
         resolve_db(name)
 
 
@@ -125,7 +124,7 @@ def run_avg(
         reporter.succeed_task(database_task)
         # Normally done by `phu dbs prepare`; a first run without it does it
         # here, as a step of its own so the wait is explained.
-        searched = ("pfam", "kofam") + (("phrog",) if config.phrog else ())
+        searched = ("pfam", "kofam", "dbcan") + (("phrog",) if config.phrog else ())
         if not all(has_binary_models(name) for name in searched):
             binary_task = reporter.start_task("Building fast-loading models (one time)")
             for name in searched:
@@ -231,6 +230,7 @@ PREDICTION_COLUMNS = {
         "Databases in which the candidate rule held: contig AVL above the "
         "cutoff while the gene's VL and V scores are below theirs."
     ),
+    "gcf_rescued": "True when GCF context admitted a reference-supported noncandidate.",
     "gene_v_score": "V-score of the gene's scoring hit in the scoring database.",
     "gene_vl_score": "VL-score of that hit.",
     "contig_avl": (
@@ -241,12 +241,13 @@ PREDICTION_COLUMNS = {
     "pfam_id": "Best strict Pfam hit of the gene; empty when none.",
     "kofam_id": "Best strict KOfam hit of the gene; empty when none.",
     "phrog_id": "Best strict PHROG hit of the gene; empty when none.",
+    "dbcan_ids": "Passing dbCAN CAZyme families, separated by ';'.",
     "context_gcf": (
         "Gene cluster family of the gene's neighbourhood (the gene and up to "
         "--context-flank genes on each side), grouped with IGUA across all "
-        "candidates; empty with --no-context."
+        "candidates and strict positive-reference genes."
     ),
-    "context_gcf_windows": "Candidate neighbourhoods in that family.",
+    "context_gcf_windows": "Anchor neighbourhoods in that family.",
     "context_gcf_contigs": "Distinct contigs those neighbourhoods come from.",
 }
 
@@ -272,6 +273,7 @@ FILTERED_COLUMNS = (
     "protein_id",
     "gene_number",
     "candidate_databases",
+    "gcf_rescued",
     "proposed_classes",
     "amg_weight",
     "status",
@@ -286,9 +288,9 @@ _FILE_NOTES = {
     "detailed/gene-annotations.tsv": "One row per predicted gene, with every annotation, score and rule value.",
     "detailed/filtered-candidates.tsv": "Candidates that did not become predictions, with the reason.",
     "detailed/avg-evidence.tsv": "Every piece of evidence behind the tables above, one row each.",
-    "detailed/context-neighborhoods.tsv": "One row per candidate: its neighbourhood window and gene cluster family.",
-    "detailed/context-flanks.tsv": "Per candidate, side and database: flanking genes, scored genes, max V and mean VL.",
-    "detailed/context-windows.gbk": "The candidate neighbourhoods as GenBank records (window ids as LOCUS).",
+    "detailed/context-neighborhoods.tsv": "One row per anchor: window and GCF VL means, counts and pass status.",
+    "detailed/context-flanks.tsv": "Per anchor, side and database: flanking genes, scored genes, max V and mean VL.",
+    "detailed/context-windows.gbk": "The anchor neighbourhoods as GenBank records (window ids as LOCUS).",
     "detailed/hmm-hits-relaxed.tsv.gz": "With --keep-hits: every relaxed-track HMM hit.",
     "detailed/hmm-hits-strict.tsv.gz": "With --keep-hits: every strict-track HMM hit.",
     ".phu/run.json": "Versions, parameters, database provenance and output counts of this run.",
@@ -371,6 +373,7 @@ def write_avg_outputs(
         list(annotations.strict.best_pfam_by_protein.values())
         + list(annotations.strict.best_kofam_by_protein.values())
         + list(annotations.strict.best_phrog_by_protein.values())
+        + annotations.strict.dbcan_hits
     )
     # Only the category column needs the annotation table.
     phrog_annotations = (
@@ -461,19 +464,65 @@ def write_avg_outputs(
     audit_rows: list[dict[str, object]] = []
     for record in scoring_evidence:
         audit_rows.append({**record.__dict__, "evidence_type": "relaxed_best"})
-    for record in strict_evidence:
-        audit_rows.append({**record.__dict__, "evidence_type": "strict_hit"})
+    for record, hit in zip(strict_evidence, strict_hits):
+        audit_rows.append(
+            {
+                **record.__dict__,
+                "evidence_type": "strict_hit",
+                "v_score": "" if record.database == "dbcan" else record.v_score,
+                "vl_score": "" if record.database == "dbcan" else record.vl_score,
+                "evalue": hit.evalue,
+                "domain_i_evalue": hit.domain_i_evalue,
+                "model_coverage": hit.model_coverage,
+                "protein_coverage": hit.protein_coverage,
+            }
+        )
 
     scaffold_averages = calculate_scaffold_averages(scoring_evidence)
     strict_by_protein: dict[str, dict[str, object]] = {}
+    dbcan_by_protein: dict[str, list[str]] = {}
     for hit in strict_hits:
-        strict_by_protein.setdefault(hit.protein_id, {})[hit.database] = hit
+        if hit.database == "dbcan":
+            dbcan_by_protein.setdefault(hit.protein_id, []).append(hit.model_id)
+        else:
+            strict_by_protein.setdefault(hit.protein_id, {})[hit.database] = hit
     strict_evidence_by_protein: dict[str, list[object]] = {}
     for record in strict_evidence:
         strict_evidence_by_protein.setdefault(record.protein_id, []).append(record)
     scoring_by_protein: dict[str, dict[str, object]] = {}
     for record in scoring_evidence:
         scoring_by_protein.setdefault(record.protein_id, {})[record.database] = record
+
+    anchors = {
+        gene.gene_id: "candidate"
+        for gene in prediction.genes or []
+        if any(d.candidate for d in decisions_by_protein.get(gene.gene_id, []))
+        or collect_positive_evidence(
+            strict_evidence_by_protein.get(gene.gene_id, []), positive_index
+        )
+    }
+    context_scores = {
+        pid: {db: (rec.v_score, rec.vl_score) for db, rec in by_db.items()}
+        for pid, by_db in scoring_by_protein.items()
+    }
+    with tempfile.TemporaryDirectory(
+        prefix=".context-", dir=config.output_folder
+    ) as workdir:
+        context, windows = build_context(
+            contigs_path=config.input_contigs,
+            genes=prediction.genes or [],
+            anchors=anchors,
+            scores=context_scores,
+            flank=config.context_flank,
+            threads=config.threads,
+            workdir=Path(workdir),
+        )
+    context_info: dict[str, object] = {
+        "enabled": True,
+        "status": "completed",
+        "gcfs": context.gcfs,
+        "versions": context.versions,
+    }
 
     for gene in prediction.genes or []:
         gene_decisions = decisions_by_protein.get(gene.gene_id, [])
@@ -483,13 +532,16 @@ def write_avg_outputs(
         pfam_decision = database_decisions.get("pfam")
         kofam_decision = database_decisions.get("kofam")
         phrog_decision = database_decisions.get("phrog")
-        is_candidate = any(decision.candidate for decision in gene_decisions)
+        original_candidate = any(decision.candidate for decision in gene_decisions)
         gene_strict_evidence = strict_evidence_by_protein.get(gene.gene_id, [])
-        matched_positive = (
-            collect_positive_evidence(gene_strict_evidence, positive_index)
-            if is_candidate
-            else ()
+        gene_positive = collect_positive_evidence(gene_strict_evidence, positive_index)
+        gcf_rescued = bool(
+            not original_candidate
+            and gene_positive
+            and context.gcf_by_protein.get(gene.gene_id, {}).get("gcf_pass", False)
         )
+        is_candidate = original_candidate or gcf_rescued
+        matched_positive = gene_positive if is_candidate else ()
         strict_keys = {
             (record.database, record.accession) for record in gene_strict_evidence
         }
@@ -568,6 +620,7 @@ def write_avg_outputs(
             "phrog_protein_coverage": ""
             if hit is None or hit.protein_coverage is None
             else round(hit.protein_coverage, 4),
+            "dbcan_ids": ";".join(sorted(set(dbcan_by_protein.get(gene.gene_id, [])))),
             "pfam_scoring_id": ""
             if (record := scoring_by_database.get("pfam")) is None
             else record.accession,
@@ -613,7 +666,8 @@ def write_avg_outputs(
             "rule_phrog_candidate": ""
             if phrog_decision is None
             else str(phrog_decision.candidate).lower(),
-            "rule_avg_candidate": str(is_candidate).lower(),
+            "rule_avg_candidate": str(original_candidate).lower(),
+            "gcf_rescued": str(gcf_rescued).lower(),
             "proposed_classes": ";".join(sorted(weighted.supported_classes)),
             "amg_weight": ""
             if weighted.maximum_amg_weight is None
@@ -669,9 +723,9 @@ def write_avg_outputs(
             # candidate database (in pfam, kofam, phrog order).
             scoring_database = next(
                 (n for n in candidate_databases if n in supporting_databases),
-                candidate_databases[0],
+                candidate_databases[0] if candidate_databases else None,
             )
-            decision = database_decisions[scoring_database]
+            decision = database_decisions.get(scoring_database)
             best_strict = max(
                 strict_by_database.values(),
                 key=lambda hit: hit.full_score,
@@ -695,12 +749,14 @@ def write_avg_outputs(
                     ),
                     "amg_weight": row["amg_weight"],
                     "candidate_databases": ";".join(candidate_databases),
-                    "gene_v_score": decision.gene_v_score,
-                    "gene_vl_score": decision.gene_vl_score,
-                    "contig_avl": decision.scaffold_avl,
+                    "gcf_rescued": str(gcf_rescued).lower(),
+                    "gene_v_score": "" if decision is None else decision.gene_v_score,
+                    "gene_vl_score": "" if decision is None else decision.gene_vl_score,
+                    "contig_avl": "" if decision is None else decision.scaffold_avl,
                     "pfam_id": row["pfam_id"],
                     "kofam_id": row["kofam_id"],
                     "phrog_id": row["phrog_id"],
+                    "dbcan_ids": row["dbcan_ids"],
                 }
             )
             predicted_headers[gene.gene_id] = f"{final.avg_class} {function}".strip()
@@ -711,6 +767,7 @@ def write_avg_outputs(
                     "protein_id": gene.gene_id,
                     "gene_number": gene.ordinal,
                     "candidate_databases": ";".join(candidate_databases),
+                    "gcf_rescued": str(gcf_rescued).lower(),
                     "proposed_classes": row["proposed_classes"],
                     "amg_weight": row["amg_weight"],
                     "status": final.status,
@@ -718,45 +775,21 @@ def write_avg_outputs(
                 }
             )
 
-    context_info: dict[str, object] = {"enabled": config.context}
-    context = None
-    if config.context:
-        anchors = {r["protein_id"]: r["avg_class"] for r in predictions}
-        anchors.update({r["protein_id"]: "filtered" for r in filtered_rows})
-        scores = {
-            pid: {db: (rec.v_score, rec.vl_score) for db, rec in by_db.items()}
-            for pid, by_db in scoring_by_protein.items()
-        }
-        try:
-            with tempfile.TemporaryDirectory(
-                prefix=".context-", dir=config.output_folder
-            ) as workdir:
-                context, windows = build_context(
-                    contigs_path=config.input_contigs,
-                    genes=prediction.genes or [],
-                    anchors=anchors,
-                    scores=scores,
-                    flank=config.context_flank,
-                    threads=config.threads,
-                    workdir=Path(workdir),
-                )
-            context_info.update(
-                status="completed", gcfs=context.gcfs, versions=context.versions
-            )
-        except Exception as exc:  # context must never cost the main results
-            print(
-                f"Warning: neighbourhood context skipped ({type(exc).__name__}: "
-                f"{exc}); the AVG predictions are unaffected.",
-                file=sys.stderr,
-            )
-            context_info.update(status="failed", error=f"{type(exc).__name__}: {exc}")
-        if context is not None:
-            for selected in (predictions, filtered_rows):
-                for r in selected:
-                    family = context.gcf_by_protein.get(r["protein_id"], {})
-                    r["context_gcf"] = family.get("gcf_id", "")
-                    r["context_gcf_windows"] = family.get("gcf_windows", "")
-                    r["context_gcf_contigs"] = family.get("gcf_contigs", "")
+    anchor_decisions = {r["protein_id"]: r["avg_class"] for r in predictions}
+    anchor_decisions.update({r["protein_id"]: "filtered" for r in filtered_rows})
+    counts: dict[str, int] = {}
+    for r in context.neighborhoods:
+        r["decision"] = anchor_decisions.get(r["protein_id"], "not_candidate")
+        if str(r["decision"]).startswith("putative_"):
+            counts[r["gcf_id"]] = counts.get(r["gcf_id"], 0) + 1
+    for r in context.neighborhoods:
+        r["gcf_predictions"] = counts.get(r["gcf_id"], 0)
+    for selected in (predictions, filtered_rows):
+        for r in selected:
+            family = context.gcf_by_protein.get(r["protein_id"], {})
+            r["context_gcf"] = family.get("gcf_id", "")
+            r["context_gcf_windows"] = family.get("gcf_windows", "")
+            r["context_gcf_contigs"] = family.get("gcf_contigs", "")
 
     fields = (
         list(rows[0])
@@ -789,8 +822,6 @@ def write_avg_outputs(
         output_counts[path.relative_to(config.output_folder).as_posix()] = len(selected)
         paths.append(path)
 
-    # Context files are written first, so that a failed export can still be
-    # left out of the main tables; stale ones from an earlier run are removed.
     context_files = [
         detailed / name
         for name in (
@@ -799,37 +830,11 @@ def write_avg_outputs(
             "context-windows.gbk",
         )
     ]
-    if context is not None:
-        try:
-            write_table(
-                context_files[0], list(NEIGHBORHOOD_COLUMNS), context.neighborhoods
-            )
-            write_table(context_files[1], list(FLANK_COLUMNS), context.flanks)
-            write_genbank(windows, context_files[2])
-            output_counts["detailed/context-windows.gbk"] = len(windows)
-            paths.append(context_files[2])
-        except Exception as exc:  # context must never cost the main results
-            print(
-                f"Warning: neighbourhood context not written ({type(exc).__name__}: "
-                f"{exc}); the AVG predictions are unaffected.",
-                file=sys.stderr,
-            )
-            context_info.update(status="failed", error=f"{type(exc).__name__}: {exc}")
-            context = None
-            for selected in (predictions, filtered_rows):
-                for r in selected:
-                    for key in (
-                        "context_gcf",
-                        "context_gcf_windows",
-                        "context_gcf_contigs",
-                    ):
-                        r.pop(key, None)
-    if context is None:
-        for path in context_files:
-            path.unlink(missing_ok=True)
-            output_counts.pop(path.relative_to(config.output_folder).as_posix(), None)
-            if path in paths:
-                paths.remove(path)
+    write_table(context_files[0], list(NEIGHBORHOOD_COLUMNS), context.neighborhoods)
+    write_table(context_files[1], list(FLANK_COLUMNS), context.flanks)
+    write_genbank(windows, context_files[2])
+    output_counts["detailed/context-windows.gbk"] = len(windows)
+    paths.append(context_files[2])
 
     write_table(
         config.output_folder / "avg-predictions.tsv",
@@ -884,6 +889,10 @@ def write_avg_outputs(
         "category",
         "amg_weight",
         "amg_level",
+        "evalue",
+        "domain_i_evalue",
+        "model_coverage",
+        "protein_coverage",
     ]
     write_table(detailed / "avg-evidence.tsv", evidence_fields, audit_rows)
 
@@ -920,12 +929,18 @@ def write_avg_outputs(
             "scoring_evalue": config.scoring_evalue,
             "phrog": config.phrog,
             "min_coverage": config.min_coverage,
-            "context": config.context,
+            "dbcan_domain_i_evalue": "<1e-15",
+            "dbcan_model_coverage": ">0.35",
+            "dbcan_reference_matching": "exact",
+            "context": True,
             "context_flank": config.context_flank,
+            "strict_pfam_kofam_threshold_fraction": 0.5,
+            "gcf_rescue_cutoff": 3.0,
+            "gcf_rescue_aggregation": "mean of scored window mean VL per database",
         },
         "context": context_info,
         "phu_db": bundle_provenance(),
-        "output_schema_version": 4,
+        "output_schema_version": 6,
         "output_counts": output_counts,
         "run_started_at": run_started_at or completed_at,
         "run_completed_at": completed_at,

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import random
 
+import pyhmmer
 import pytest
 
 from phu.avger import annotation as ann
@@ -69,6 +71,49 @@ class FakeTopHits:
         return iter(self._hits)
 
 
+@pytest.mark.parametrize(
+    ("database", "score_type", "score", "domain_score", "evalue", "expected"),
+    [
+        ("pfam", "", 50.0, 20.0, 1e-20, True),
+        ("pfam", "", 49.9, 20.0, 1e-20, False),
+        ("pfam", "", 50.0, 19.9, 1e-20, False),
+        ("kofam", "domain", 60.0, 50.0, 1e-20, True),
+        ("kofam", "domain", 60.0, 49.9, 1e-20, False),
+        ("kofam", "full", 50.0, 49.0, 1e-20, True),
+        ("kofam", "full", 49.9, 60.0, 1e-20, False),
+        ("kofam", "full", 60.0, 60.0, 1e-4, False),
+    ],
+)
+def test_half_threshold_boundary(
+    monkeypatch, database, score_type, score, domain_score, evalue, expected
+):
+    _patch_hmmfile(monkeypatch)
+    _patch_sequencefile(monkeypatch)
+    hmm = (
+        FakeHMM("PF", "PF00001.1", FakeCutoffs(True, 100.0, 40.0))
+        if database == "pfam"
+        else FakeHMM("K00001", "K00001")
+    )
+    _patch_hmmsearch(
+        monkeypatch,
+        [FakeTopHits(hmm, [FakeHit("c|gene1", score, evalue, [FakeDomain(domain_score)])])],
+    )
+    results = ann._search_tracks(
+        database=database,
+        hmm_path=Path("hmm"),
+        proteins_path=Path("proteins"),
+        cfgs=[
+            ann.AnnotationConfig(track="relaxed", pfam_require_ga=False, kofam_require_thresholds=False),
+            ann.AnnotationConfig(track="strict", score_threshold_fraction=0.5),
+        ],
+        kofam_meta_by_model={"K00001": KOFamMetadata("K00001", 100.0, score_type, "all", "")},
+    )
+    assert results[0][1] == int(evalue <= 1e-5)
+    assert results[1][1] == int(expected)
+    if expected:
+        assert results[1][0]["c|gene1"].threshold_value == 50.0
+
+
 def _patch_hmmsearch(monkeypatch, outputs):
     def fake_hmmsearch(*args, **kwargs):
         return iter(outputs)
@@ -115,6 +160,60 @@ def test_parse_contig_id_from_protein_id_pipe_and_gene_suffix():
     assert ann.parse_contig_id_from_protein_id("NODE_1|len100|gene3") == "NODE_1|len100"
     assert ann.parse_contig_id_from_protein_id("NODE_1|len100|protA") == "NODE_1|len100"
     assert ann.parse_contig_id_from_protein_id("contig42") == "contig42"
+
+
+@pytest.mark.parametrize(
+    ("domain_evalue", "model_span", "model_length", "min_coverage", "expected"),
+    [(1e-16, 4, 10, 0.0, True), (1e-15, 4, 10, 0.0, False),
+     (1e-16, 7, 20, 0.0, False), (1e-16, 4, 10, 0.5, False),
+     (1e-16, 5, 10, 0.5, True)],
+)
+def test_dbcan_strict_thresholds(
+    monkeypatch, domain_evalue, model_span, model_length, min_coverage, expected
+):
+    _patch_hmmfile(monkeypatch)
+    _patch_sequencefile(monkeypatch)
+    domain = FakeDomain(80, alignment=FakeAlignment(hmm_from=1, hmm_to=model_span))
+    domain.i_evalue = domain_evalue
+    model = FakeHMM("GH5_2.hmm", "")
+    model.M = model_length
+    _patch_hmmsearch(monkeypatch, [
+        FakeTopHits(model, [
+            FakeHit("ctg|gene1", 100, 1e-20, [domain])
+        ])
+    ])
+    hits = []
+    result = ann._search_tracks(
+        database="dbcan", hmm_path=Path("dbcan.hmm"), proteins_path=Path("p.faa"),
+        cfgs=[ann.AnnotationConfig(min_coverage=min_coverage)], dbcan_hits=hits,
+    )
+    assert result[0][1] == int(expected)
+    assert [hit.model_id for hit in hits] == (["GH5_2"] if expected else [])
+    if expected:
+        assert hits[0].domain_i_evalue == domain_evalue
+
+
+def test_dbcan_real_search_keeps_multiple_families_per_protein(tmp_path):
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    rng = random.Random(12)
+    sequence = "".join(rng.choices("ACDEFGHIKLMNPQRSTVWY", k=150))
+    builder = pyhmmer.plan7.Builder(alphabet)
+    background = pyhmmer.plan7.Background(alphabet)
+    models = tmp_path / "profiles.hmm"
+    with models.open("wb") as handle:
+        for name in ("CE1.hmm", "CE4.hmm"):
+            digital = pyhmmer.easel.TextSequence(name=name, sequence=sequence).digitize(alphabet)
+            hmm, _, _ = builder.build(digital, background)
+            hmm.write(handle)
+    proteins = tmp_path / "proteins.faa"
+    proteins.write_text(f">ctg|gene1\n{sequence}\n")
+    hits = []
+    ann._search_tracks(
+        database="dbcan", hmm_path=models, proteins_path=proteins,
+        cfgs=[ann.AnnotationConfig(max_evalue=10)], total_proteins=1, dbcan_hits=hits,
+    )
+    assert {hit.model_id for hit in hits} == {"CE1", "CE4"}
+    assert all(hit.domain_i_evalue < 1e-15 for hit in hits)
 
 
 def test_pfam_skips_missing_ga_by_default(monkeypatch):
@@ -529,10 +628,10 @@ def test_phrog_strict_track_needs_bit_score_and_both_coverages(monkeypatch):
     relaxed, strict = _phrog_search(
         monkeypatch,
         [
-            _phrog_hit("c|gene1", 60.0, (1, 50, 1, 50)),  # exactly at every limit
+            _phrog_hit("c|gene1", 60.0, (1, 40, 1, 40)),  # exactly at every limit
             _phrog_hit("c|gene2", 59.9, (1, 100, 1, 100)),  # score too low
-            _phrog_hit("c|gene3", 300.0, (1, 49, 1, 100)),  # 49% of the model
-            _phrog_hit("c|gene4", 300.0, (1, 100, 1, 100), length=201),  # 49.8% of the protein
+            _phrog_hit("c|gene3", 300.0, (1, 39, 1, 100)),  # 39% of the model
+            _phrog_hit("c|gene4", 300.0, (1, 100, 1, 39)),  # 39% of the protein
             _phrog_hit("c|gene5", 300.0, (1, 100, 1, 100), evalue=1e-3),  # fails the E-value
             # Two domains: 25% + 25% of the model, overlapping pieces of the protein.
             _phrog_hit("c|gene6", 300.0, (1, 25, 1, 30), (61, 85, 21, 50)),
@@ -547,7 +646,7 @@ def test_phrog_strict_track_needs_bit_score_and_both_coverages(monkeypatch):
         "phrog_7",
         "anti-restriction",
     )
-    assert (hit.model_coverage, hit.protein_coverage) == (pytest.approx(0.5), pytest.approx(0.5))
+    assert (hit.model_coverage, hit.protein_coverage) == (pytest.approx(0.4), pytest.approx(0.4))
     assert (hit.threshold_source, hit.threshold_value) == ("phrog_score_coverage", 60.0)
     assert relaxed[0]["c|gene1"].threshold_value is None
     split = strict[0]["c|gene6"]
@@ -563,6 +662,36 @@ def test_phrog_thresholds_are_configurable(monkeypatch):
     )
 
     assert set(strict[0]) == {"c|gene1"}
+
+
+def test_kofam_half_threshold_and_coverage_boundary(monkeypatch):
+    _patch_hmmfile(monkeypatch)
+    _patch_sequencefile(monkeypatch)
+    model = FakeHMM("K01916", "K01916")
+    model.M = 100
+    hits = [
+        _phrog_hit("c|gene1", 160, (1, 41, 1, 95)),
+        _phrog_hit("c|gene2", 160, (1, 40, 1, 40)),
+        _phrog_hit("c|gene3", 160, (1, 39, 1, 95)),
+        _phrog_hit("c|gene4", 160, (1, 41, 1, 39)),
+    ]
+    _patch_hmmsearch(monkeypatch, [FakeTopHits(model, hits)])
+    relaxed, strict, previous = ann._search_tracks(
+        database="kofam",
+        hmm_path=Path("k.hmm"),
+        proteins_path=Path("p.faa"),
+        cfgs=[
+            ann.AnnotationConfig(kofam_require_thresholds=False, track="relaxed"),
+            ann.AnnotationConfig(score_threshold_fraction=0.5),
+            ann.AnnotationConfig(score_threshold_fraction=0.5, min_coverage=0.5),
+        ],
+        kofam_meta_by_model={
+            "K01916": KOFamMetadata("K01916", 287.97, "domain", "all", "")
+        },
+    )
+    assert set(relaxed[0]) == {"c|gene1", "c|gene2", "c|gene3", "c|gene4"}
+    assert set(strict[0]) == {"c|gene1", "c|gene2"}
+    assert not previous[0]
 
 
 def test_coverage_rule_gates_strict_pfam_and_kofam_but_not_relaxed(monkeypatch):

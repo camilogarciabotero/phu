@@ -20,8 +20,9 @@ def test_annotation_config_validates_track():
 def test_avg_annotation_searches_once_for_both_tracks(monkeypatch, tmp_path: Path):
     calls = []
 
-    def fake_annotate(proteins_path, configs, *, phrog):
+    def fake_annotate(proteins_path, configs, *, phrog, dbcan):
         assert phrog is True
+        assert dbcan is True
         calls.append((proteins_path, list(configs)))
         return [empty_results() for _ in configs]
 
@@ -38,6 +39,7 @@ def test_avg_annotation_searches_once_for_both_tracks(monkeypatch, tmp_path: Pat
     assert strict.track == "strict"
     assert strict.pfam_require_ga is True
     assert strict.kofam_require_thresholds is True
+    assert strict.min_coverage == 0.4
     assert relaxed.threads == strict.threads == 4
 
 

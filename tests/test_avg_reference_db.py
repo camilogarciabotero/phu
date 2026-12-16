@@ -86,6 +86,20 @@ def test_rows_from_other_databases_are_skipped(root):
     assert len(load_avg_reference(root).scores) == 2
 
 
+def test_dbcan_positive_and_filter_entries_are_loaded_exactly(root):
+    with (root / "positive_amg.tsv").open("a") as f:
+        f.write("CE1\tdbCAN\testerases\t1\t1\tGO\t1\t\t1.0\tvery high\n")
+    with (root / "filters_amg.tsv").open("a") as f:
+        f.write("CE4\tdbCAN\tfilter\tTrue\tFalse\tFalse\tFalse\tFalse\n")
+
+    reference = load_avg_reference(root)
+
+    positive = next(row for row in reference.positive if row["database"] == "dbcan")
+    assert (positive["accession"], positive["amg_weight"], positive["vl_score"]) == ("CE1", "1.0", "")
+    assert any(row["database"] == "dbcan" and row["accession"] == "CE4"
+               and row["filter_category"] == "filter_essential" for row in reference.filters)
+
+
 def test_conflicting_duplicate_scores_fail(root):
     (root / "v_scores.tsv").write_text(
         "id\tname\tV-score\tVL-score\tdb\n"

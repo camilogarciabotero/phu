@@ -19,7 +19,7 @@ from phu.core.log import log_call
 from phu.db.bundle import derived_dir, derived_files_lock, resolve_db, write_atomically
 
 # Databases whose whole model file is searched (by avger), so worth a copy.
-SEARCHED_DATABASES = ("pfam", "kofam", "phrog")
+SEARCHED_DATABASES = ("pfam", "kofam", "phrog", "dbcan")
 TEXT_NAME = "profiles.hmm"
 
 BINARY_NAME = "profiles.h3m"

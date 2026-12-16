@@ -72,6 +72,16 @@ def test_avg_help_shows_core_options():
     assert result.exit_code == 0
     assert "Usage: root avger" in output
     assert "Predict and curate putative auxiliary viral genes" in output
+    assert "--no-context" not in output
+    assert "--context-flank" in output
+
+
+def test_avg_rejects_disabling_context(tmp_path):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">c1\nATG\n")
+    result = runner.invoke(app, ["avger", "-i", str(contigs), "--no-context"])
+    assert result.exit_code != 0
+    assert "no such option" in result.output.lower()
 
 
 def test_avg_fails_before_prediction_when_databases_are_missing(tmp_path, monkeypatch):
@@ -87,6 +97,22 @@ def test_avg_fails_before_prediction_when_databases_are_missing(tmp_path, monkey
 
     assert result.exit_code == 1
     assert "Required databases are not ready: pfam, avg" in result.stderr
+
+
+@pytest.mark.parametrize(("extra", "expected"), [([], 0.4), (["--min-coverage", "0.5"], 0.5)])
+def test_avg_cli_passes_coverage(tmp_path, monkeypatch, extra, expected):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">c1\nATG\n")
+    seen = []
+
+    def capture(config):
+        seen.append(config.min_coverage)
+        raise FileNotFoundError("stop after configuration")
+
+    monkeypatch.setattr(cli_module, "run_avg", capture)
+    result = runner.invoke(app, ["avger", "-i", str(contigs), *extra])
+    assert result.exit_code == 1
+    assert seen == [expected]
 
 
 @pytest.mark.parametrize(

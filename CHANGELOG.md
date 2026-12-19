@@ -5,6 +5,8 @@ behavior in the unreleased branch and may change before a release.
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-19
+
 ### avger
 
 - Neighbourhood context, on by default: each candidate's window of up to
@@ -39,6 +41,9 @@ behavior in the unreleased branch and may change before a release.
   it and states the database footprint (2.9 GB download, ~21 GB installed).
 
 ### Packaging
+
+- Require Python 3.11–3.13 so `uvx` selects an interpreter with macOS wheels
+  for h5py and pyfamsa instead of attempting source builds on Python 3.15.
 
 - The source archive (sdist) no longer ships the test files, which could not
   run without their fixtures. It now carries `CHANGELOG.md` and `CITATION.cff`.

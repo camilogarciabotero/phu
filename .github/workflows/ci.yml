@@ -7,6 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  macos-uvx:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Verify CLI installation with an h5py wheel
+        run: uvx --no-build-package h5py --no-build-package pyfamsa --from . phu --help
+
   test:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest

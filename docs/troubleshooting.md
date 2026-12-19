@@ -1,5 +1,22 @@
 # Troubleshooting
 
+## macOS: h5py build fails with missing pkg-config
+
+Older phu metadata allowed uvx to select Python 3.15, for which h5py
+3.16.0 lacks a macOS wheel. To run those revisions, try CPython 3.12. h5py
+3.16.0 provides wheels for both Apple Silicon and Intel Macs with this
+interpreter. A wheel avoids the need for local HDF5 development files.
+
+```bash
+uvx --python 3.12 --from git+https://github.com/camilogarciabotero/phu.git@main phu --help
+```
+
+If the build still starts, add `-v` after `uvx` and check the selected
+interpreter, whether your package index offers a compatible wheel, and
+whether `UV_NO_BINARY` or `UV_NO_BINARY_PACKAGE` disables wheels.
+The missing `pkg-config` message explains the build failure, not why
+uv selected a source archive.
+
 ## Missing external executable
 
 `cluster` requires the external `vclust` executable; it is the only external

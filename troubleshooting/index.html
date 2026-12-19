@@ -673,6 +673,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#macos-h5py-build-fails-with-missing-pkg-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        macOS: h5py build fails with missing pkg-config
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#missing-external-executable" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -811,6 +822,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#macos-h5py-build-fails-with-missing-pkg-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        macOS: h5py build fails with missing pkg-config
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#missing-external-executable" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -908,6 +930,18 @@
 
 
 <h1 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h1>
+<h2 id="macos-h5py-build-fails-with-missing-pkg-config">macOS: h5py build fails with missing pkg-config<a class="headerlink" href="#macos-h5py-build-fails-with-missing-pkg-config" title="Permanent link">&para;</a></h2>
+<p>Older phu metadata allowed uvx to select Python 3.15, for which h5py
+3.16.0 lacks a macOS wheel. To run those revisions, try CPython 3.12. h5py
+3.16.0 provides wheels for both Apple Silicon and Intel Macs with this
+interpreter. A wheel avoids the need for local HDF5 development files.</p>
+<div class="highlight"><pre><span></span><code>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.12<span class="w"> </span>--from<span class="w"> </span>git+https://github.com/camilogarciabotero/phu.git@main<span class="w"> </span>phu<span class="w"> </span>--help
+</code></pre></div>
+<p>If the build still starts, add <code>-v</code> after <code>uvx</code> and check the selected
+interpreter, whether your package index offers a compatible wheel, and
+whether <code>UV_NO_BINARY</code> or <code>UV_NO_BINARY_PACKAGE</code> disables wheels.
+The missing <code>pkg-config</code> message explains the build failure, not why
+uv selected a source archive.</p>
 <h2 id="missing-external-executable">Missing external executable<a class="headerlink" href="#missing-external-executable" title="Permanent link">&para;</a></h2>
 <p><code>cluster</code> requires the external <code>vclust</code> executable; it is the only external
 program PHU runs. Confirm that it is available on <code>PATH</code>:</p>

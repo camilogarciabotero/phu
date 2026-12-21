@@ -990,11 +990,13 @@ needs it. You can also install it ahead of time with
 <h2 id="installing-ahead-of-time">Installing ahead of time<a class="headerlink" href="#installing-ahead-of-time" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>phu<span class="w"> </span>dbs<span class="w"> </span>prepare
 </code></pre></div>
-<p>This downloads the bundle from Zenodo, verifies it and installs it, then
-prints where it is and which upstream releases it holds. It is optional, but
-useful on a login node before submitting jobs, so that compute jobs neither
-download nor wait for each other. If the bundle is already installed, the
-command only checks it and returns.</p>
+<p>This downloads <a href="https://doi.org/10.5281/zenodo.25308600">phu-db-0.5.0</a> from
+Zenodo, verifies and installs it, then prints where it is and which upstream
+releases it holds. <code>phu dbs prepare --help</code> shows the version and download URL
+pinned by your PHU installation.</p>
+<p>Preparing the bundle ahead of time is optional, but useful on a login node:
+compute jobs then neither download nor wait for each other. If the bundle is
+already installed, the command checks it rather than downloading it again.</p>
 <table>
 <thead>
 <tr>
@@ -1022,11 +1024,11 @@ command only checks it and returns.</p>
 <h2 id="what-happens-on-first-use">What happens on first use<a class="headerlink" href="#what-happens-on-first-use" title="Permanent link">&para;</a></h2>
 <p><code>phu dbs prepare</code>, or the first database-backed command if you skipped it:</p>
 <ol>
-<li>Checks free disk space. The install needs about <strong>20 GB</strong> free while it
-   runs: the 2.9 GB download plus the 16.2 GB of databases. Once the
-   download is removed and the fast-loading models are built, it takes about
-   <strong>21 GB</strong>.</li>
-<li>Downloads <code>phu-db.tar.gz</code> (about 2.9 GB) from Zenodo, or uses a local copy
+<li>Checks free disk space. Allow <strong>23 GB</strong> for a download and install: the
+   3.23 GB archive plus 18.2 GB of unpacked databases and a 5% margin.
+   PHU removes the archive it downloaded after installation. Allow <strong>25 GB</strong>
+   for the installed databases and their <a href="#offline-and-hpc-use">fast-loading models</a>.</li>
+<li>Downloads <code>phu-db.tar.gz</code> (about 3.23 GB) from Zenodo, or uses a local copy
    if <a href="#offline-and-hpc-use"><code>PHU_DB_BUNDLE</code></a> is set.</li>
 <li>Verifies the tarball's exact size and SHA-256 against the values pinned in
    this PHU release. A mismatch stops the install; nothing is used.</li>
@@ -1069,7 +1071,7 @@ installs and the others wait for it, then reuse its result.</p>
 </table>
 <p>Inside that folder:</p>
 <div class="highlight"><pre><span></span><code>phu-db/
-  phu-db-0.4.0/
+  phu-db-0.5.0/
     installed.json        # source, tarball SHA-256, install time
     phu-db.json           # the bundle manifest: upstream URLs, digests, steps
     pfam/  profiles.hmm
@@ -1106,15 +1108,15 @@ folder yourself once nothing needs it.</p>
 </tr>
 <tr>
 <td><code>PHU_DB_VERIFY=1</code></td>
-<td>Re-hash every installed file of every database on this run instead of checking sizes only, and discard the indexes and per-model files PHU built from them (they are rebuilt on next use). Reads about 16 GB, so use it when you suspect corruption, not routinely. A failed check reinstalls.</td>
+<td>Re-hash every installed file of every database on this run instead of checking sizes only, and discard the indexes and per-model files PHU built from them (they are rebuilt on next use). Reads about 18.2 GB, so use it when you suspect corruption, not routinely. A failed check reinstalls.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="offline-and-hpc-use">Offline and HPC use<a class="headerlink" href="#offline-and-hpc-use" title="Permanent link">&para;</a></h2>
 <p>Compute nodes often have no internet access, or many jobs would download the
 same bundle at once. Download it once and point PHU at it:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># On a node with internet access: get phu-db.tar.gz for phu-db-0.4.0 from</span>
-<span class="c1"># https://doi.org/10.5281/zenodo.19503347 (the page lists every version).</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># On a node with internet access: get phu-db.tar.gz for phu-db-0.5.0 from</span>
+<span class="c1"># https://doi.org/10.5281/zenodo.25308600.</span>
 <span class="nb">export</span><span class="w"> </span><span class="nv">PHU_DB_FOLDER</span><span class="o">=</span>/shared/project/phu-db<span class="w">      </span><span class="c1"># on a shared filesystem</span>
 phu<span class="w"> </span>dbs<span class="w"> </span>prepare<span class="w"> </span>--bundle<span class="w"> </span>/shared/project/phu-db.tar.gz<span class="w">   </span><span class="c1"># installs once</span>
 phu<span class="w"> </span>screen<span class="w"> </span>PF00001<span class="w"> </span>-i<span class="w"> </span>contigs.fna<span class="w">                 </span><span class="c1"># every job reuses the install</span>
@@ -1127,7 +1129,7 @@ a killed job left without a stamp for six hours.</p>
 <p>PHU builds a small index and per-model files for each database the first time
 it is queried, and keeps them beside the database files. <code>phu dbs
 prepare</code> also writes a binary copy of each model file <code>phu avger</code> searches
-(<code>profiles.h3m</code>, about 5 GB for Pfam, KOfam and PHROG together), which loads
+(<code>profiles.h3m</code>, about 6 GB for Pfam, KOfam and PHROG together), which loads
 in seconds where the text file takes minutes. Building them takes a few
 minutes and is shown as its own step. If you skip <code>phu dbs prepare</code>, the first
 <code>phu avger</code> run builds them, as a step named "Building fast-loading models
@@ -1140,7 +1142,7 @@ PHU keeps them in your own cache folder instead (<code>PHU_CACHE_DIR</code>, def
 <p>If the tarball does not match the version this PHU release pins, PHU refuses
 it and says so. Download the version named in the error.</p>
 <h2 id="what-the-bundle-contains">What the bundle contains<a class="headerlink" href="#what-the-bundle-contains" title="Permanent link">&para;</a></h2>
-<p><code>phu-db-0.4.0</code> contains these pinned upstream releases. PHU records them in
+<p><code>phu-db-0.5.0</code> contains these pinned upstream releases. PHU records them in
 each run's provenance.</p>
 <table>
 <thead>
@@ -1155,8 +1157,8 @@ each run's provenance.</p>
 <tr>
 <td><code>pfam</code></td>
 <td><code>screen</code>, <code>avger</code></td>
-<td>Pfam 37.0 (CC0-1.0)</td>
-<td><code>profiles.hmm</code> (21,979 models)</td>
+<td>Pfam 39.0 (CC0-1.0)</td>
+<td><code>profiles.hmm</code> (53,275 models)</td>
 </tr>
 <tr>
 <td><code>kofam</code></td>
@@ -1226,9 +1228,10 @@ Keep these files with your results.</p>
 <h2 id="citation">Citation<a class="headerlink" href="#citation" title="Permanent link">&para;</a></h2>
 <p>Cite the bundle version you used:</p>
 <blockquote>
-<p>García-Botero C. <em>Phu Databases</em>, version phu-db-0.4.0. Zenodo.
-<a href="https://doi.org/10.5281/zenodo.19503347">https://doi.org/10.5281/zenodo.19503347</a></p>
+<p>García-Botero C. <em>Phu Databases</em>, version phu-db-0.5.0. Zenodo.
+<a href="https://doi.org/10.5281/zenodo.25308600">https://doi.org/10.5281/zenodo.25308600</a></p>
 </blockquote>
+<p>For other bundle versions, see the <a href="https://doi.org/10.5281/zenodo.19503347">Zenodo record series</a>.</p>
 <p>Also cite the upstream databases your analysis relied on, following each
 project's own citation guidance:</p>
 <ul>

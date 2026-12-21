@@ -129,7 +129,9 @@ def run_avg(
             # here, as a step of its own so the wait is explained.
             searched = ("pfam", "kofam", "dbcan") + (("phrog",) if config.phrog else ())
             if not all(has_binary_models(name) for name in searched):
-                binary_task = reporter.start_task("Building fast-loading models (one time)")
+                binary_task = reporter.start_task(
+                    "Building fast-loading models (one time)"
+                )
                 for name in searched:
                     build_binary_models(name)
                 reporter.succeed_task(binary_task)
@@ -152,14 +154,10 @@ def run_avg(
                 threads=config.threads,
                 scoring_evalue=config.scoring_evalue,
                 keep_all_hits=config.keep_hits,
-                relaxed_all_hits_path=(
-                    staged / "detailed" / "hmm-hits-relaxed.tsv.gz"
-                )
+                relaxed_all_hits_path=(staged / "detailed" / "hmm-hits-relaxed.tsv.gz")
                 if config.keep_hits
                 else None,
-                strict_all_hits_path=(
-                    staged / "detailed" / "hmm-hits-strict.tsv.gz"
-                )
+                strict_all_hits_path=(staged / "detailed" / "hmm-hits-strict.tsv.gz")
                 if config.keep_hits
                 else None,
                 phrog=config.phrog,
@@ -173,7 +171,9 @@ def run_avg(
                 annotations,
                 run_started_at=run_started_at,
             )
-        outputs = tuple(config.output_folder / path.relative_to(staged) for path in outputs)
+        outputs = tuple(
+            config.output_folder / path.relative_to(staged) for path in outputs
+        )
         reporter.succeed_task(output_task)
         return AvgRunResult(
             prediction=prediction, annotations=annotations, outputs=outputs
@@ -363,7 +363,9 @@ def _stage_avg_outputs(output_folder: Path) -> Iterator[Path]:
     manifest = Path(".phu/run.json")
     with install_lock(output_folder / ".phu"):
         (output_folder / manifest).unlink(missing_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".avger-", dir=output_folder) as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix=".avger-", dir=output_folder
+        ) as workdir:
             staged = Path(workdir)
             yield staged
             hit_files = (

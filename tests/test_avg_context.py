@@ -246,7 +246,10 @@ def test_failed_rerun_does_not_publish_partial_results(monkeypatch, tmp_path):
     _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
     manifest = out / ".phu" / "run.json"
     assert json.loads(manifest.read_text())["completion_state"] == "completed"
-    paths = [out / "avg-predictions.tsv", *(out / "detailed" / name for name in CONTEXT_FILES)]
+    paths = [
+        out / "avg-predictions.tsv",
+        *(out / "detailed" / name for name in CONTEXT_FILES),
+    ]
     original = {path: path.read_bytes() for path in paths}
 
     def broken(records, path):

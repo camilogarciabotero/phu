@@ -1037,7 +1037,7 @@ needs it. You can also install it ahead of time with
 </tr>
 <tr>
 <td><code>phu avger</code></td>
-<td>Pfam, KOfam, PHROG and the AVG tables</td>
+<td>Pfam, KOfam, PHROG, dbCAN and the AVG tables</td>
 </tr>
 <tr>
 <td><code>phu cluster</code>, <code>phu normalize-lineage</code></td>
@@ -1187,7 +1187,7 @@ a killed job left without a stamp for six hours.</p>
 <p>PHU builds a small index and per-model files for each database the first time
 it is queried, and keeps them beside the database files. <code>phu dbs
 prepare</code> also writes a binary copy of each model file <code>phu avger</code> searches
-(<code>profiles.h3m</code>, about 6 GB for Pfam, KOfam and PHROG together), which loads
+(<code>profiles.h3m</code> for Pfam, KOfam, PHROG and dbCAN), which loads
 in seconds where the text file takes minutes. Building them takes a few
 minutes and is shown as its own step. If you skip <code>phu dbs prepare</code>, the first
 <code>phu avger</code> run builds them, as a step named "Building fast-loading models
@@ -1226,7 +1226,7 @@ each run's provenance.</p>
 </tr>
 <tr>
 <td><code>dbcan</code></td>
-<td><code>screen</code></td>
+<td><code>screen</code>, <code>avger</code></td>
 <td>dbCAN HMMdb V15; dbCAN-PUL substrate table 12-12-2023; dbCAN-PUL workbook snapshot of 2026-09-30</td>
 <td><code>profiles.hmm</code>, <code>family_substrate.tsv</code>, <code>pul_rules.tsv</code></td>
 </tr>

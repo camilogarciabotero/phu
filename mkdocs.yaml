@@ -66,15 +66,16 @@ plugins:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
-  - Commands:
+  - Main commands:
       - commands/screen.md
       - commands/jack.md
       - commands/avger.md
       - commands/cluster.md
+  - Utilities:
       - commands/phrogs.md
       - commands/normalize-lineage.md
-  - Databases and Provenance: databases.md
+      - Databases and Provenance: databases.md
+      - Cache Handling: cache.md
   - Thresholds: screen-thresholds.md
-  - Cache Handling: cache.md
   - Troubleshooting: troubleshooting.md
   - Citation: citation.md

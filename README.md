@@ -19,7 +19,7 @@
 ***
 # phu - Phage Utilities
 
-phu (phage utilities) is a command-line toolkit for phage and viral genomics. Each command answers one common question about your contigs: which carry a protein family, which carry relatives of proteins you have, which genes look auxiliary, which genomes group together. Searches, gene prediction and alignments run inside phu, the reference databases (Pfam, KOfam, PHROG, ECOD, dbCAN, CheckAMG) install themselves on first use, and every run records what it did.
+phu (phage utilities) is a command-line toolkit for phage and viral genomics. Each main command answers one common question about your contigs: which carry a protein family, which carry relatives of proteins you have, which genes look auxiliary, which genomes group together. Searches, gene prediction and alignments run inside phu, and every run records what it did.
 
 ## Installation
 
@@ -54,10 +54,11 @@ phu --help
 The top-level help menu is:
 
 ```text
-Usage: phu [OPTIONS] COMMAND [ARGS]...                                         
-                                                                                
- Phage utilities CLI                                                            
-                                                                                
+
+ Usage: phu [OPTIONS] COMMAND [ARGS]...
+
+ Phage utilities CLI
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --version  -v        Show version and exit.                                  │
 │ --help     -h        Show this message and exit.                             │
@@ -81,50 +82,39 @@ Usage: phu [OPTIONS] COMMAND [ARGS]...
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## Commands
+## Main commands
 
 - [`screen`](https://camilogarciabotero.github.io/phu/commands/screen/): Find contigs that carry given protein families: your own HMMs, or Pfam, KOfam, PHROG, ECOD and dbCAN families by name.
 - [`jack`](https://camilogarciabotero.github.io/phu/commands/jack/): Find contigs carrying relatives of seed proteins (yours, or PHROG families) by iterative search with jackhmmer.
-- [`cluster`](https://camilogarciabotero.github.io/phu/commands/cluster/): Cluster viral sequences into vOTUs, dereplicated representatives, or genus- and species-level groups.
 - [`avger`](https://camilogarciabotero.github.io/phu/commands/avger/): Predict proteins, annotate them against Pfam, KOfam and PHROG, and score putative auxiliary viral genes.
-- [`normalize-lineage`](https://camilogarciabotero.github.io/phu/commands/normalize-lineage/): Normalize vContact lineages while preserving input columns.
+- [`cluster`](https://camilogarciabotero.github.io/phu/commands/cluster/): Cluster viral sequences into vOTUs, dereplicated representatives, or genus- and species-level groups.
+
+For screening pass/fail and threshold rules, see [Screen thresholds](https://camilogarciabotero.github.io/phu/screen-thresholds/).
+
+## Utilities
+
 - [`phrogs`](https://camilogarciabotero.github.io/phu/commands/phrogs/): Find PHROG identifiers by alias (`mcp`, `terl`, `portal`, ...), functional category or annotation, to use with `screen` and `jack`.
+- [`normalize-lineage`](https://camilogarciabotero.github.io/phu/commands/normalize-lineage/): Normalize vContact lineages while preserving input columns.
 - [`clean`](https://camilogarciabotero.github.io/phu/cache/): List or remove the prediction cache (`--cache`) and the installed databases (`--dbs`, asks first).
-- [`dbs prepare`](https://camilogarciabotero.github.io/phu/databases/#installing-ahead-of-time): Download, verify and install the reference database bundle ahead of time.
+- [`dbs`](https://camilogarciabotero.github.io/phu/databases/): Manage reference databases.
 
-Each command page includes the current CLI help menu, input/output behavior,
-examples, and workflow guidance.
+## Database preparation
 
-## Databases
-
-`screen`, `jack` and `avger` use reference databases: Pfam, KOfam, PHROG, ECOD, dbCAN and the CheckAMG AVG tables. `phu` ships them as one pinned and checksummed bundle, [`phu-db-0.5.0`](https://doi.org/10.5281/zenodo.25308600), hosted on Zenodo. The bundle installs automatically the first time a command needs it, or ahead of time with:
+To download and install the databases ahead of time, run:
 
 ```bash
 phu dbs prepare
 ```
 
-The download is about 3.23 GB and shows its progress. See [disk space requirements](https://camilogarciabotero.github.io/phu/databases/#what-happens-on-first-use) before installing. Useful settings:
-
-| Setting | Effect |
-| --- | --- |
-| `PHU_DB_FOLDER` | Where the databases are installed (default `~/.local/share/phu/db`). Point it at a shared folder so every job reuses one install. |
-| `PHU_DB_BUNDLE` or `phu dbs prepare --bundle PATH` | Install from a pre-downloaded `phu-db.tar.gz`, for nodes without internet access. |
-| `PHU_DB_CONNECTIONS` or `phu dbs prepare --connections N` | Parts of the bundle downloaded at once (default 8). |
-| `PHU_DB_VERIFY=1` or `phu dbs prepare --verify` | Re-hash every installed file and reinstall if any check fails. |
-
-Each run records the bundle version and database releases it used in the `.phu/` folder of its output. See [Databases and Provenance](https://camilogarciabotero.github.io/phu/databases/) for offline and HPC use, what the bundle contains, and citation.
-
-For screening pass/fail and threshold rules, see [Screen thresholds](https://camilogarciabotero.github.io/phu/screen-thresholds/).
+The archive download is **3.23 GB**. Allow **23 GB free** for
+[first-time setup](https://camilogarciabotero.github.io/phu/databases/#what-happens-on-first-use).
+The unpacked databases take up about **18.2 GB**.
 
 ## Cache Handling
 
-`phu` caches predicted proteins for `screen`, `jack` and `avger` so repeated runs can reuse the same translated proteins when the prediction inputs have not changed. Search settings such as HMM files, seed markers, combine mode, and output folder do not affect the cache.
-
-The cache is rebuilt when you change the contig input (its content, not its name or timestamp), the installed pyrodigal/pyrodigal-gv version, `--mode`, an explicit `--ttable`, or the protein-length filter. Without `--ttable`, meta-mode contigs use the translation table selected by pyrodigal-gv. For `phu screen`, that is `--min-protein-len-aa`. For `phu jack`, both `--min-gene-len` and `--min-protein-len-aa` participate in the cache key.
-
-To remove previously cached predictions, run `phu clean --cache`.
-
-See the full [Cache Handling guide](https://camilogarciabotero.github.io/phu/cache/), including cache locations, disabling reuse, and cleanup behavior.
+`screen`, `jack`, and `avger` reuse cached proteins when the prediction inputs
+are unchanged. Run `phu clean --cache` to clear the cache, or see the
+[Cache Handling guide](https://camilogarciabotero.github.io/phu/cache/) for details.
 
 ## Contributing
 

@@ -11,7 +11,7 @@
 ---
 
 **phu** (phage utilities) is a command-line toolkit for working with phage
-and other viral sequences. Each command answers one common question about
+and other viral sequences. Each main command answers one common question about
 your contigs, from "which of them carry this protein family?" to "which of
 them belong to the same species?", and records what it did so the result can
 be reproduced.
@@ -35,24 +35,14 @@ phu --help
 New to phu? The [Quickstart](quickstart.md) is a first run on phage phiX174
 in a few minutes, with no database download, and shows the expected result.
 
-The databases download on first use (about 3.23 GB). On a cluster, install
-them once on a shared filesystem; see [Databases](databases.md) for disk
-space requirements.
-
-## What do you want to do?
+## Main commands
 
 | I want to… | Command | Example |
 | --- | --- | --- |
 | Find contigs that carry given protein families | [`screen`](commands/screen.md) | `phu screen -i contigs.fa PF00589 phrog_2 ecod:2004.1` |
 | Find contigs carrying relatives of proteins I already have | [`jack`](commands/jack.md) | `phu jack -i contigs.fa seeds.faa` |
-| Look up PHROG families by name or function | [`phrogs`](commands/phrogs.md) | `phu phrogs search "tail fiber"` |
 | Find putative auxiliary viral genes (AVGs) | [`avger`](commands/avger.md) | `phu avger -i viral-contigs.fa` |
 | Dereplicate, or group genomes into vOTUs, genera or species | [`cluster`](commands/cluster.md) | `phu cluster --mode votu -i genomes.fa` |
-| Tidy vContact lineage predictions | [`normalize-lineage`](commands/normalize-lineage.md) | |
-| Install the databases ahead of time | [`dbs prepare`](databases.md#installing-ahead-of-time) | `phu dbs prepare` |
-| Free disk space | `clean` | `phu clean --cache` |
-
-## The commands
 
 ### `screen`: find contigs by their protein families
 
@@ -82,19 +72,6 @@ phu jack -i assembly.fasta --phrog alias:portal --max-phrog-seeds 60
 
 [Jack guide →](commands/jack.md)
 
-### `phrogs`: find PHROG families by name
-
-Turns names into PHROG identifiers for `screen` and `jack`: curated aliases
-(`alias:mcp`, `alias:terl`), functional categories (`category:tail`) or a
-forgiving search of the annotations.
-
-```bash
-phu phrogs search "tail fiber"
-phu screen -i assembly.fasta --combine-mode all alias:mcp alias:terl
-```
-
-[PHROG lookup guide →](commands/phrogs.md)
-
 ### `avger`: auxiliary viral genes
 
 Annotates the proteins of viral contigs against Pfam, KOfam and PHROG, and
@@ -118,35 +95,60 @@ phu cluster --mode votu -i viral-genomes.fasta
 
 [Clustering guide →](commands/cluster.md)
 
+## Utilities
+
+| I want to… | Command | Example |
+| --- | --- | --- |
+| Look up PHROG families by name or function | [`phrogs`](commands/phrogs.md) | `phu phrogs search "tail fiber"` |
+| Tidy vContact lineage predictions | [`normalize-lineage`](commands/normalize-lineage.md) | |
+| Free disk space | [`clean`](cache.md) | `phu clean --cache` |
+| Install the databases ahead of time | [`dbs`](databases.md#installing-ahead-of-time) | `phu dbs prepare` |
+
+### `phrogs`: find PHROG families by name
+
+Turns names into PHROG identifiers for `screen` and `jack`: curated aliases
+(`alias:mcp`, `alias:terl`), functional categories (`category:tail`) or a
+forgiving search of the annotations.
+
+```bash
+phu phrogs search "tail fiber"
+phu screen -i assembly.fasta --combine-mode all alias:mcp alias:terl
+```
+
+[PHROG lookup guide →](commands/phrogs.md)
+
 ### `normalize-lineage`: tidy vContact lineages
 
 Normalizes vContact lineage predictions while keeping the input table's
 columns. [Lineage guide →](commands/normalize-lineage.md)
 
-### `dbs` and `clean`: databases and disk space
+### `clean`: free disk space
 
-`phu dbs prepare` installs the database bundle ahead of time;
-`phu clean` lists what phu keeps between runs (cached protein predictions,
-installed databases) and removes it on request.
+Run `phu clean` to see what phu keeps between runs, or `phu clean --cache`
+to remove cached predictions. See [Cache Handling](cache.md) for all options.
+
+## Database preparation
+
+The databases install automatically when first needed. To download and install
+them ahead of time, run:
 
 ```bash
-phu dbs prepare                          # install the databases now
-phu dbs prepare --bundle phu-db.tar.gz   # from a pre-downloaded copy
-phu clean                                # show what phu keeps and its size
-phu clean --cache                        # remove cached predictions
+phu dbs prepare
 ```
 
-Set `PHU_DB_FOLDER` to a shared folder so every job reuses one install.
-[Databases →](databases.md) · [Cache →](cache.md)
+The archive download is **3.23 GB**. Allow **23 GB free** for
+[first-time setup](databases.md#what-happens-on-first-use). The unpacked
+databases take up about **18.2 GB**. See the [database guide](databases.md)
+for offline installs and shared storage on HPC.
 
 ## All commands
 
 ```text
-                                                                                
- Usage: phu [OPTIONS] COMMAND [ARGS]...                                         
-                                                                                
- Phage utilities CLI                                                            
-                                                                                
+
+ Usage: phu [OPTIONS] COMMAND [ARGS]...
+
+ Phage utilities CLI
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --version  -v        Show version and exit.                                  │
 │ --help     -h        Show this message and exit.                             │

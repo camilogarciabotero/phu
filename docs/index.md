@@ -74,7 +74,7 @@ phu jack -i assembly.fasta --phrog alias:portal --max-phrog-seeds 60
 
 ### `avger`: auxiliary viral genes
 
-Annotates the proteins of viral contigs against Pfam, KOfam and PHROG, and
+Annotates the proteins of viral contigs against Pfam, KOfam, PHROG and dbCAN, and
 applies CheckAMG-style rules to flag putative auxiliary metabolic,
 physiology and regulatory genes.
 

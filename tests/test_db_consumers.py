@@ -128,6 +128,21 @@ def test_avger_searches_phrog_from_the_installed_bundle(installed, tmp_path):
     assert phrog_db.normalize_phrog_id("PHROG_007") == "phrog_7"
 
 
+def test_avger_searches_dbcan_only_on_strict_track(installed, tmp_path):
+    from phu.avger.annotation import AnnotationConfig, annotate_proteins_tracks
+
+    proteins = tmp_path / "proteins.faa"
+    proteins.write_text(">ctg|gene1\nMKVLAAGIVGLLLAQ\n")
+    configs = [AnnotationConfig(track="relaxed"), AnnotationConfig(track="strict")]
+    without = annotate_proteins_tracks(proteins, configs)
+    with_dbcan = annotate_proteins_tracks(proteins, configs, dbcan=True)
+
+    assert with_dbcan[0].scanned_model_count == without[0].scanned_model_count
+    assert with_dbcan[1].scanned_model_count == without[1].scanned_model_count + 2
+    assert with_dbcan[0].dbcan_hits == []
+    assert (installed / "dbcan" / "profiles.h3m").is_file()
+
+
 def test_screen_resolves_phrog_identifiers_from_the_installed_bundle(installed, tmp_path):
     from phu.db import phrog as phrog_db
 
@@ -213,12 +228,10 @@ def test_dbs_prepare_installs_the_whole_bundle(installed, fixture_pins):
     for name in ("pfam", "kofam", "dbcan", "avg"):
         assert (installed / name).is_dir()
         assert f"  {name}: " in result.stdout
-    # The model files avger searches get their binary copies; dbCAN does not.
-    for name in ("pfam", "kofam", "phrog"):
+    # The model files avger searches get their binary copies.
+    for name in ("pfam", "kofam", "phrog", "dbcan"):
         assert f"Building fast-loading models for {name}" in result.output
         assert (installed / name / "profiles.h3m").is_file()
-    assert not (installed / "dbcan" / "profiles.h3m").exists()
-
     again = CliRunner().invoke(app, ["dbs", "prepare"])
     assert again.exit_code == 0, again.output
     assert "Building fast-loading models" not in again.output

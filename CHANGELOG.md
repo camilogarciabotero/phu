@@ -13,17 +13,27 @@ behavior in the unreleased branch and may change before a release.
 
 ### avger
 
+- Strict-hit minimum model and protein coverage defaults to 40% instead of
+  50%, for all searched databases. Set `--min-coverage 0.5` to restore the
+  previous default.
+- Searches dbCAN CAZyme profiles by default and uses exact family matches in
+  the CheckAMG positive AMG and filter tables. These hits can change candidate
+  classifications and support GCF rescue, but do not add V/VL scores. Passing
+  family IDs appear in `dbcan_ids`; hit evidence and thresholds are recorded
+  for auditing.
+- The strict Pfam sequence and domain GA cutoffs and KOfam score cutoffs are
+  halved; relaxed scoring is unchanged. This Pfam policy is not CheckAMG's.
 - Neighbourhood context, on by default: each candidate's window of up to
   `--context-flank` genes per side (default 5) is summarised for flank
   V/VL-scores (`detailed/context-flanks.tsv`) and grouped into gene cluster
   families with IGUA (`detailed/context-neighborhoods.tsv`,
   `detailed/context-windows.gbk`). The family is added to
   `avg-predictions.tsv` and `filtered-candidates.tsv` as `context_gcf`.
-  A family means shared gene content, not conserved gene order. Context never
-  changes the predictions; if it fails, including while writing its files,
-  avger warns and writes everything else. `--no-context` turns it off; stale
-  context files from an earlier run in the same folder are removed. Output
-  schema version 4.
+  A family means shared gene content, not conserved gene order. Reference-supported
+  noncandidates are also anchored and can be rescued by family mean VL >= 3;
+  existing class filters still apply. Context is required; failures stop the
+  run. The `--no-context`/`--context` switches and Python `context` option are
+  removed. Output schema version 6.
 - New dependencies: `igua` (GPL-3.0-or-later), `pymmseqs` (bundles MMseqs2)
   and `gb-io`.
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import gzip
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -13,6 +13,7 @@ from phu.core.coverage import hit_coverage
 from phu.core.log import log_call
 from phu.core.memory import protein_batch_size
 from phu.db.binary import binary_hmm_path
+from phu.db.dbcan import ensure_dbcan_database, is_canonical_dbcan_id, normalize_dbcan_id
 from phu.db.kofam import KOFamMetadata, ensure_kofam_database, get_all_kofam_metadata
 from phu.db.pfam import ensure_pfam_database, normalize_pfam_id
 from phu.db.phrog import (
@@ -51,6 +52,7 @@ class AnnotationHit:
     # domain alignments together (see _coverage).
     model_coverage: Optional[float] = None
     protein_coverage: Optional[float] = None
+    domain_i_evalue: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -68,10 +70,11 @@ class AnnotationConfig:
     phrog_require_thresholds: bool = True
     phrog_min_score: float = 60.0
     # Every strict hit, in every database, must align over at least this
-    # fraction of both the model and the protein (CheckAMG applies 0.4 to all
-    # hits; phu asks for half). Applied with each database's require flag.
-    min_coverage: float = 0.5
+    # fraction of both the model and the protein. Applied with each database's
+    # require flag.
+    min_coverage: float = 0.4
     track: str = "strict"
+    score_threshold_fraction: float = 1.0
 
     def __post_init__(self) -> None:
         if self.threads < 1:
@@ -86,6 +89,8 @@ class AnnotationConfig:
             )
         if not 0.0 <= self.min_coverage <= 1.0:
             raise ValueError("min_coverage must be between 0 and 1")
+        if not 0.0 < self.score_threshold_fraction <= 1.0:
+            raise ValueError("score_threshold_fraction must be > 0 and <= 1")
         if self.track not in {"relaxed", "strict"}:
             raise ValueError("track must be 'relaxed' or 'strict'")
 
@@ -98,6 +103,7 @@ class AnnotationResults:
     scanned_model_count: int
     skipped_pfam_models_missing_ga: int
     best_phrog_by_protein: dict[str, AnnotationHit] = field(default_factory=dict)
+    dbcan_hits: list[AnnotationHit] = field(default_factory=list)
 
 def parse_contig_id_from_protein_id(protein_id: str) -> str:
     marker = "|gene"
@@ -240,6 +246,8 @@ def _search_and_collect(
 
 
 def _score_thresholds(database: str, cfg: AnnotationConfig) -> str:
+    if database == "dbcan":
+        return "dbcan_domain_evalue_coverage"
     if database == "pfam":
         return "pfam_ga" if cfg.pfam_require_ga else "none"
     if database == "phrog":
@@ -264,6 +272,7 @@ def _search_tracks(
     phrog_annotations: Optional[dict[str, PhrogAnnotation]] = None,
     all_hits_writers: Optional[Sequence] = None,
     total_proteins: Optional[int] = None,
+    dbcan_hits: Optional[list[AnnotationHit]] = None,
 ) -> list[tuple[dict[str, AnnotationHit], int, int, int]]:
     """Search one database once and collect the hits of every track in ``cfgs``.
 
@@ -383,6 +392,14 @@ def _search_tracks(
                         phrog = phrog_annotations.get(model_id)
                         # Most PHROGs have no known function: keep the hit anyway.
                         model_description = phrog.annotation if phrog else ""
+                    elif database == "dbcan":
+                        raw_name = _hmm_text(getattr(hmm, "name", None))
+                        if raw_name is None or not is_canonical_dbcan_id(raw_name):
+                            continue
+                        model_id = normalize_dbcan_id(raw_name)
+                        model_accession = model_id
+                        model_name = raw_name
+                        model_description = _hmm_text(getattr(hmm, "description", None))
                     else:
                         model_id = _kofam_model_id(hmm)
                         if model_id is None:
@@ -406,6 +423,7 @@ def _search_tracks(
                         full_score = float(hit.score)
                         domain_score, hmm_from, hmm_to, target_from, target_to = _domain_metrics(hit)
                         model_coverage, protein_coverage = hit_coverage(hit, model_length)
+                        domain_i_evalue = None
 
                         def lacks_coverage(cfg):
                             return (
@@ -415,7 +433,29 @@ def _search_tracks(
                                 or protein_coverage < cfg.min_coverage
                             )
 
-                        if database == "phrog":
+                        if database == "dbcan":
+                            domains = [
+                                domain for domain in hit.domains
+                                if getattr(domain, "included", True)
+                            ]
+                            best_domain = max(domains, key=lambda domain: domain.score, default=None)
+                            domain_i_evalue = (
+                                getattr(best_domain, "i_evalue", None)
+                                if best_domain is not None else None
+                            )
+                            if (
+                                domain_i_evalue is None
+                                or domain_i_evalue >= 1e-15
+                                or model_coverage is None
+                                or model_coverage <= 0.35
+                            ):
+                                continue
+                            tracks = [i for i in tracks if not lacks_coverage(cfgs[i])]
+                            threshold_source = "dbcan_domain_evalue_coverage"
+                            threshold_value = 1e-15
+                            score_type = "full"
+                            effective_score = full_score
+                        elif database == "phrog":
                             threshold_source = "phrog_score_coverage"
                             score_type = "full"
                             effective_score = full_score
@@ -436,17 +476,16 @@ def _search_tracks(
                             threshold_value = seq_ga
                             score_type = "full"
                             effective_score = full_score
-                            below_ga = (seq_ga is not None and full_score < seq_ga) or (
-                                dom_ga is not None
-                                and domain_score is not None
-                                and domain_score < dom_ga
-                            )
                             tracks = [
                                 i
                                 for i in tracks
                                 if not (
                                     cfgs[i].pfam_require_ga
-                                    and (below_ga or lacks_coverage(cfgs[i]))
+                                    and (
+                                        (seq_ga is not None and full_score < seq_ga * cfgs[i].score_threshold_fraction)
+                                        or (dom_ga is not None and domain_score is not None and domain_score < dom_ga * cfgs[i].score_threshold_fraction)
+                                        or lacks_coverage(cfgs[i])
+                                    )
                                 )
                             ]
                         else:
@@ -459,15 +498,16 @@ def _search_tracks(
                                 effective_score = domain_score
                             else:
                                 effective_score = full_score
-                            below_threshold = threshold_value is None or effective_score < float(
-                                threshold_value
-                            )
                             tracks = [
                                 i
                                 for i in tracks
                                 if not (
                                     cfgs[i].kofam_require_thresholds
-                                    and (below_threshold or lacks_coverage(cfgs[i]))
+                                    and (
+                                        threshold_value is None
+                                        or effective_score < threshold_value * cfgs[i].score_threshold_fraction
+                                        or lacks_coverage(cfgs[i])
+                                    )
                                 )
                             ]
 
@@ -492,6 +532,11 @@ def _search_tracks(
                                     cfgs[index].phrog_min_score
                                     if database == "phrog"
                                     and cfgs[index].phrog_require_thresholds
+                                    else threshold_value * cfgs[index].score_threshold_fraction
+                                    if threshold_value is not None and (
+                                        (database == "pfam" and cfgs[index].pfam_require_ga)
+                                        or (database == "kofam" and cfgs[index].kofam_require_thresholds)
+                                    )
                                     else threshold_value
                                 ),
                                 model_name=model_name,
@@ -499,9 +544,12 @@ def _search_tracks(
                                 track=cfgs[index].track,
                                 model_coverage=model_coverage,
                                 protein_coverage=protein_coverage,
+                                domain_i_evalue=domain_i_evalue,
                             )
 
                             passing[index] += 1
+                            if database == "dbcan" and dbcan_hits is not None:
+                                dbcan_hits.append(record)
                             if writers[index] is not None:
                                 _write_hit(writers[index], record)
 
@@ -533,7 +581,7 @@ def _write_hit(writer, record: AnnotationHit) -> None:
             "" if record.target_from is None else str(record.target_from),
             "" if record.target_to is None else str(record.target_to),
             record.threshold_source,
-            "" if record.threshold_value is None else f"{record.threshold_value:.6f}",
+            "" if record.threshold_value is None else f"{record.threshold_value:.6g}",
         ]
     )
 
@@ -559,10 +607,11 @@ def annotate_proteins_tracks(
     cfgs: Sequence[AnnotationConfig],
     *,
     phrog: bool = False,
+    dbcan: bool = False,
 ) -> list[AnnotationResults]:
     """Annotate for several tracks with one search of each database.
 
-    Pfam and KOfam are always searched; PHROG only when ``phrog`` is true.
+    Pfam and KOfam are always searched; PHROG and dbCAN are optional.
     """
     for cfg in cfgs:
         if cfg.keep_all_hits and cfg.all_hits_path is None:
@@ -617,6 +666,22 @@ def annotate_proteins_tracks(
                 all_hits_writers=writers,
                 total_proteins=total_proteins,
             )
+        dbcan_by_track: list[list[AnnotationHit]] = [[] for _ in cfgs]
+        dbcan_results = {}
+        if dbcan:
+            dbcan_meta = ensure_dbcan_database()
+            for index, cfg in enumerate(cfgs):
+                if cfg.track != "strict":
+                    continue
+                dbcan_results[index] = _search_tracks(
+                    database="dbcan",
+                    hmm_path=binary_hmm_path(Path(dbcan_meta["hmm_path"])),
+                    proteins_path=proteins_faa,
+                    cfgs=[replace(cfg, max_evalue=10.0)],
+                    all_hits_writers=[writers[index]],
+                    total_proteins=total_proteins,
+                    dbcan_hits=dbcan_by_track[index],
+                )[0]
     finally:
         for handle in handles:
             handle.close()
@@ -627,12 +692,17 @@ def annotate_proteins_tracks(
             best_kofam_by_protein=kofam[index][0],
             passing_hit_count=pfam[index][1]
             + kofam[index][1]
-            + (phrog_results[index][1] if phrog_results else 0),
+            + (phrog_results[index][1] if phrog_results else 0)
+            + (dbcan_results[index][1] if index in dbcan_results else 0),
             scanned_model_count=pfam[index][2]
             + kofam[index][2]
-            + (phrog_results[index][2] if phrog_results else 0),
+            + (phrog_results[index][2] if phrog_results else 0)
+            + (dbcan_results[index][2] if index in dbcan_results else 0),
             skipped_pfam_models_missing_ga=pfam[index][3],
             best_phrog_by_protein=phrog_results[index][0] if phrog_results else {},
+            dbcan_hits=sorted(
+                dbcan_by_track[index], key=lambda hit: (hit.protein_id, hit.model_id)
+            ),
         )
         for index in range(len(cfgs))
     ]

@@ -1,6 +1,6 @@
 """Genomic context of avger candidates.
 
-For every candidate gene (predicted or filtered) avger takes a window of up to
+For every candidate or strict positive-reference gene, avger takes a window of up to
 ``flank`` genes on each side, summarises the V/VL-scores of the flanking genes
 and groups the windows into gene cluster families (GCFs) with IGUA
 (Larralde et al.), run on MMseqs2 as bundled by pymmseqs.
@@ -33,6 +33,19 @@ NEIGHBORHOOD_COLUMNS = (
     "gcf_windows",
     "gcf_contigs",
     "gcf_predictions",
+    "pfam_window_avl",
+    "kofam_window_avl",
+    "phrog_window_avl",
+    "pfam_window_scored_genes",
+    "kofam_window_scored_genes",
+    "phrog_window_scored_genes",
+    "pfam_gcf_avl",
+    "kofam_gcf_avl",
+    "phrog_gcf_avl",
+    "pfam_gcf_scored_windows",
+    "kofam_gcf_scored_windows",
+    "phrog_gcf_scored_windows",
+    "gcf_pass",
 )
 
 FLANK_COLUMNS = (
@@ -208,6 +221,16 @@ def build_context(
                 "genes_right": len(right),
             }
         )
+        for db in DATABASES:
+            values = [
+                scores[g.gene_id][db][1]
+                for g in window
+                if db in scores.get(g.gene_id, {})
+            ]
+            neighborhoods[-1][f"{db}_window_avl"] = (
+                sum(values) / len(values) if values else ""
+            )
+            neighborhoods[-1][f"{db}_window_scored_genes"] = len(values)
         for side, side_genes in (("left", left), ("right", right)):
             for db, stats in _flank_summary(side_genes, scores).items():
                 flanks.append(
@@ -232,10 +255,22 @@ def build_context(
         members.setdefault(row["gcf_id"], []).append(row)
     gcf_by_protein = {}
     for gcf, rows in members.items():
+        means = {}
+        for db in DATABASES:
+            values = [
+                r[f"{db}_window_avl"] for r in rows if r[f"{db}_window_avl"] != ""
+            ]
+            means[f"{db}_gcf_avl"] = sum(values) / len(values) if values else ""
+            means[f"{db}_gcf_scored_windows"] = len(values)
         stats = {
             "gcf_windows": len(rows),
             "gcf_contigs": len({r["contig"] for r in rows}),
             "gcf_predictions": sum(r["decision"].startswith("putative_") for r in rows),
+            **means,
+            "gcf_pass": any(
+                means[f"{db}_gcf_avl"] != "" and means[f"{db}_gcf_avl"] >= 3.0
+                for db in DATABASES
+            ),
         }
         for r in rows:
             r.update(stats)

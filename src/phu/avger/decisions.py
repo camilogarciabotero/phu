@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from collections.abc import Mapping
 from typing import Iterable, Literal
 
-Database = Literal["pfam", "kofam", "phrog"]
+Database = Literal["pfam", "kofam", "phrog", "dbcan"]
 Track = Literal["relaxed", "strict"]
 FilterMode = Literal["standard", "strict", "none"]
 DatabaseKey = tuple[Database, str]
@@ -110,7 +110,7 @@ def database_key(database: str, accession: str) -> DatabaseKey:
     normalized_database = database.strip().lower()
     if normalized_database in {"kegg", "ko", "kofam"}:
         normalized_database = "kofam"
-    if normalized_database not in {"pfam", "kofam", "phrog"}:
+    if normalized_database not in {"pfam", "kofam", "phrog", "dbcan"}:
         raise ValueError(f"Unsupported AVG database: {database}")
     normalized_accession = accession.strip().upper()
     if not normalized_accession:

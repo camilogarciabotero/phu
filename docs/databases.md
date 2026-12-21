@@ -11,7 +11,7 @@ needs it. You can also install it ahead of time with
 | `phu screen` | Pfam, KOfam, PHROG, ECOD, dbCAN |
 | `phu jack --phrog` | PHROG (as seeds) |
 | `phu phrogs` | PHROG annotations |
-| `phu avger` | Pfam, KOfam, PHROG and the AVG tables |
+| `phu avger` | Pfam, KOfam, PHROG, dbCAN and the AVG tables |
 | `phu cluster`, `phu normalize-lineage` | none |
 
 ## Installing ahead of time
@@ -125,7 +125,7 @@ a killed job left without a stamp for six hours.
 PHU builds a small index and per-model files for each database the first time
 it is queried, and keeps them beside the database files. `phu dbs
 prepare` also writes a binary copy of each model file `phu avger` searches
-(`profiles.h3m`, about 6 GB for Pfam, KOfam and PHROG together), which loads
+(`profiles.h3m` for Pfam, KOfam, PHROG and dbCAN), which loads
 in seconds where the text file takes minutes. Building them takes a few
 minutes and is shown as its own step. If you skip `phu dbs prepare`, the first
 `phu avger` run builds them, as a step named "Building fast-loading models
@@ -148,7 +148,7 @@ each run's provenance.
 | --- | --- | --- | --- |
 | `pfam` | `screen`, `avger` | Pfam 39.0 (CC0-1.0) | `profiles.hmm` (53,275 models) |
 | `kofam` | `screen`, `avger` | KOfam, genome.jp archive 2026-07-02 | `profiles.hmm`, `ko_list.tsv` (KO thresholds) |
-| `dbcan` | `screen` | dbCAN HMMdb V15; dbCAN-PUL substrate table 12-12-2023; dbCAN-PUL workbook snapshot of 2026-09-30 | `profiles.hmm`, `family_substrate.tsv`, `pul_rules.tsv` |
+| `dbcan` | `screen`, `avger` | dbCAN HMMdb V15; dbCAN-PUL substrate table 12-12-2023; dbCAN-PUL workbook snapshot of 2026-09-30 | `profiles.hmm`, `family_substrate.tsv`, `pul_rules.tsv` |
 | `avg` | `avger` | CheckAMG v1.1.1 reference tables | V-scores, AMG/APG/AReG positive tables and filter tables |
 | `phrog` | `screen`, `jack`, `phrogs`, `avger` | PHROGs v4 (CC-BY-4.0) | `profiles.hmm` (38,880 models), `msa_a3m.tar.gz` (38,880 alignments), `annotations.tsv` |
 | `ecod` | `screen` | ECOD v295.2, F70 representatives (CC-BY-4.0) | `profiles.hmm` (32,041 models), `msa_a3m.tar.gz` (32,041 alignments), `sequences.fa`, `families.tsv`, `domains.tsv` |

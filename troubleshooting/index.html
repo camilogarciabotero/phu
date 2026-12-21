@@ -9,7 +9,7 @@
       
       
       
-        <link rel="prev" href="../cache/">
+        <link rel="prev" href="../screen-thresholds/">
       
       
         <link rel="next" href="../citation/">
@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-    Commands
+    Main commands
   
 
     
@@ -344,7 +344,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Commands
+    Main commands
   
 
           </label>
@@ -462,6 +462,60 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utilities
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Utilities
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
               
                 
   
@@ -518,15 +572,8 @@
 
               
             
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
+              
+                
   
   
   
@@ -551,6 +598,42 @@
     </li>
   
 
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cache Handling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
     
       
       
@@ -567,33 +650,6 @@
     
   
     Thresholds
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../cache/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Cache Handling
   
 
     
@@ -999,8 +1055,9 @@ before rerunning into a directory that contains results. PHU's commands do not
 provide one uniform overwrite contract across all workflows; do not assume that
 stale files are removed automatically.</p>
 <h2 id="debug-diagnostics">Debug diagnostics<a class="headerlink" href="#debug-diagnostics" title="Permanent link">&para;</a></h2>
-<p>The workflow commands (<code>screen</code>, <code>jack</code>, <code>cluster</code>, <code>avger</code>,
-<code>normalize-lineage</code>, <code>simplify-taxa</code>) accept <code>--verbose</code> and <code>--quiet</code>.
+<p>All four main commands (<code>screen</code>, <code>jack</code>, <code>avger</code>, and <code>cluster</code>) accept
+<code>--verbose</code> and <code>--quiet</code>. The <code>normalize-lineage</code> utility and its deprecated
+predecessor <code>simplify-taxa</code> also accept both options.
 Preserve the complete command, version, input identifiers, database status,
 and error output when reporting a reproducible problem.</p>
 <h2 id="run-logs">Run logs<a class="headerlink" href="#run-logs" title="Permanent link">&para;</a></h2>

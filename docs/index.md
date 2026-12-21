@@ -35,9 +35,9 @@ phu --help
 New to phu? The [Quickstart](quickstart.md) is a first run on phage phiX174
 in a few minutes, with no database download, and shows the expected result.
 
-The databases download on first use: about 2.9 GB, which needs about 20 GB
-free while installing and keeps about 21 GB. On a cluster, install them once
-on a shared filesystem first; see [Databases](databases.md).
+The databases download on first use (about 3.23 GB). On a cluster, install
+them once on a shared filesystem; see [Databases](databases.md) for disk
+space requirements.
 
 ## What do you want to do?
 

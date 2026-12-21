@@ -59,10 +59,9 @@ phu screen -i contigs.fna -o pf-out PF02305
 cat pf-out/matched-contig-ids.txt   # NC_001422.1
 ```
 
-The first run that names a database family installs the phu databases:
-a **2.9 GB download** that needs about **20 GB free** while it installs and
-keeps about **21 GB**. On a cluster, install them once on shared storage
-first; see [Databases](databases.md).
+The first run that names a database family installs the phu databases
+(a **3.23 GB download**). On a cluster, install them once on shared storage;
+see [Databases](databases.md) for disk space requirements.
 
 ## Next
 

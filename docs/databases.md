@@ -20,11 +20,14 @@ needs it. You can also install it ahead of time with
 phu dbs prepare
 ```
 
-This downloads the bundle from Zenodo, verifies it and installs it, then
-prints where it is and which upstream releases it holds. It is optional, but
-useful on a login node before submitting jobs, so that compute jobs neither
-download nor wait for each other. If the bundle is already installed, the
-command only checks it and returns.
+This downloads [phu-db-0.5.0](https://doi.org/10.5281/zenodo.25308600) from
+Zenodo, verifies and installs it, then prints where it is and which upstream
+releases it holds. `phu dbs prepare --help` shows the version and download URL
+pinned by your PHU installation.
+
+Preparing the bundle ahead of time is optional, but useful on a login node:
+compute jobs then neither download nor wait for each other. If the bundle is
+already installed, the command checks it rather than downloading it again.
 
 | Option | Effect |
 | --- | --- |
@@ -39,11 +42,11 @@ The bundle always holds all six databases, so database names given to
 
 `phu dbs prepare`, or the first database-backed command if you skipped it:
 
-1. Checks free disk space. The install needs about **20 GB** free while it
-   runs: the 2.9 GB download plus the 16.2 GB of databases. Once the
-   download is removed and the fast-loading models are built, it takes about
-   **21 GB**.
-2. Downloads `phu-db.tar.gz` (about 2.9 GB) from Zenodo, or uses a local copy
+1. Checks free disk space. Allow **23 GB** for a download and install: the
+   3.23 GB archive plus 18.2 GB of unpacked databases and a 5% margin.
+   PHU removes the archive it downloaded after installation. Allow **25 GB**
+   for the installed databases and their [fast-loading models](#offline-and-hpc-use).
+2. Downloads `phu-db.tar.gz` (about 3.23 GB) from Zenodo, or uses a local copy
    if [`PHU_DB_BUNDLE`](#offline-and-hpc-use) is set.
 3. Verifies the tarball's exact size and SHA-256 against the values pinned in
    this PHU release. A mismatch stops the install; nothing is used.
@@ -75,7 +78,7 @@ Inside that folder:
 
 ```text
 phu-db/
-  phu-db-0.4.0/
+  phu-db-0.5.0/
     installed.json        # source, tarball SHA-256, install time
     phu-db.json           # the bundle manifest: upstream URLs, digests, steps
     pfam/  profiles.hmm
@@ -98,7 +101,7 @@ folder yourself once nothing needs it.
 | `PHU_DB_FOLDER` | Install root (see above). |
 | `PHU_DB_BUNDLE` | Path to a pre-downloaded `phu-db.tar.gz`. It is verified exactly like a download, and PHU never deletes it. |
 | `PHU_DB_CONNECTIONS` | How many parts of the bundle to download at once, from 1 to 16 (default 8). Zenodo limits the speed of each connection, so several parts at once download several times faster. Use `1` for a single connection. |
-| `PHU_DB_VERIFY=1` | Re-hash every installed file of every database on this run instead of checking sizes only, and discard the indexes and per-model files PHU built from them (they are rebuilt on next use). Reads about 16 GB, so use it when you suspect corruption, not routinely. A failed check reinstalls. |
+| `PHU_DB_VERIFY=1` | Re-hash every installed file of every database on this run instead of checking sizes only, and discard the indexes and per-model files PHU built from them (they are rebuilt on next use). Reads about 18.2 GB, so use it when you suspect corruption, not routinely. A failed check reinstalls. |
 
 ## Offline and HPC use
 
@@ -106,8 +109,8 @@ Compute nodes often have no internet access, or many jobs would download the
 same bundle at once. Download it once and point PHU at it:
 
 ```bash
-# On a node with internet access: get phu-db.tar.gz for phu-db-0.4.0 from
-# https://doi.org/10.5281/zenodo.19503347 (the page lists every version).
+# On a node with internet access: get phu-db.tar.gz for phu-db-0.5.0 from
+# https://doi.org/10.5281/zenodo.25308600.
 export PHU_DB_FOLDER=/shared/project/phu-db      # on a shared filesystem
 phu dbs prepare --bundle /shared/project/phu-db.tar.gz   # installs once
 phu screen PF00001 -i contigs.fna                 # every job reuses the install
@@ -122,7 +125,7 @@ a killed job left without a stamp for six hours.
 PHU builds a small index and per-model files for each database the first time
 it is queried, and keeps them beside the database files. `phu dbs
 prepare` also writes a binary copy of each model file `phu avger` searches
-(`profiles.h3m`, about 5 GB for Pfam, KOfam and PHROG together), which loads
+(`profiles.h3m`, about 6 GB for Pfam, KOfam and PHROG together), which loads
 in seconds where the text file takes minutes. Building them takes a few
 minutes and is shown as its own step. If you skip `phu dbs prepare`, the first
 `phu avger` run builds them, as a step named "Building fast-loading models
@@ -138,12 +141,12 @@ it and says so. Download the version named in the error.
 
 ## What the bundle contains
 
-`phu-db-0.4.0` contains these pinned upstream releases. PHU records them in
+`phu-db-0.5.0` contains these pinned upstream releases. PHU records them in
 each run's provenance.
 
 | Database | Used by | Upstream release | Files |
 | --- | --- | --- | --- |
-| `pfam` | `screen`, `avger` | Pfam 37.0 (CC0-1.0) | `profiles.hmm` (21,979 models) |
+| `pfam` | `screen`, `avger` | Pfam 39.0 (CC0-1.0) | `profiles.hmm` (53,275 models) |
 | `kofam` | `screen`, `avger` | KOfam, genome.jp archive 2026-07-02 | `profiles.hmm`, `ko_list.tsv` (KO thresholds) |
 | `dbcan` | `screen` | dbCAN HMMdb V15; dbCAN-PUL substrate table 12-12-2023; dbCAN-PUL workbook snapshot of 2026-09-30 | `profiles.hmm`, `family_substrate.tsv`, `pul_rules.tsv` |
 | `avg` | `avger` | CheckAMG v1.1.1 reference tables | V-scores, AMG/APG/AReG positive tables and filter tables |
@@ -193,8 +196,10 @@ Keep these files with your results.
 
 Cite the bundle version you used:
 
-> García-Botero C. *Phu Databases*, version phu-db-0.4.0. Zenodo.
-> <https://doi.org/10.5281/zenodo.19503347>
+> García-Botero C. *Phu Databases*, version phu-db-0.5.0. Zenodo.
+> <https://doi.org/10.5281/zenodo.25308600>
+
+For other bundle versions, see the [Zenodo record series](https://doi.org/10.5281/zenodo.19503347).
 
 Also cite the upstream databases your analysis relied on, following each
 project's own citation guidance:

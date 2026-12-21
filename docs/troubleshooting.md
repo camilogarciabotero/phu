@@ -35,8 +35,9 @@ binary automatically.
 Databases install automatically on first use, or with `phu dbs prepare`; see
 [Databases and Provenance](databases.md). Common causes of a failed install:
 
-- **Not enough disk space.** The install needs about 20 GB free in
-  `PHU_DB_FOLDER` and reports the exact amount when it stops.
+- **Not enough disk space.** Allow 23 GB free in `PHU_DB_FOLDER` to
+  download and unpack the bundle. The installer reports the exact amount
+  needed if it stops.
 - **No internet access** on the node. Download the bundle elsewhere and set
   `PHU_DB_BUNDLE` to its path.
 - **Checksum mismatch.** The download or the `PHU_DB_BUNDLE` file is corrupt or

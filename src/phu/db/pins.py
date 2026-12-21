@@ -1,18 +1,18 @@
 """The phu-db bundle this phu release installs.
 
-phu-db-0.4.0, Zenodo record 24296611 (https://doi.org/10.5281/zenodo.24296611),
-built by phu-db-prep 0.4.0. The vendored phu/data/phu-db.json is the manifest
+phu-db-0.5.0, Zenodo record 25308600 (https://doi.org/10.5281/zenodo.25308600),
+built by phu-db-prep 0.5.0. The vendored phu/data/phu-db.json is the manifest
 inside that tarball; its digest is pinned here too.
 """
 
 from phu.db.bundle import BundlePins
 
 PRODUCTION_PINS = BundlePins(
-    url="https://zenodo.org/records/24296611/files/phu-db.tar.gz",
-    sha256="93bd0b9d2f5efb85064b36a4a8d879f5b8689ec92e677d391be1c14fdc25e6e5",
-    size=2885279568,
-    bundle_version="phu-db-0.4.0",
-    manifest_sha256="a1f3bfd79f26f87cbecde33010171cc2a0f016c438020722860f45479f4827fe",
+    url="https://zenodo.org/records/25308600/files/phu-db.tar.gz",
+    sha256="599d87a6f96711df6f5e8fa0ac603d742c5d7d657c5047a36eca114546d933a4",
+    size=3225978596,
+    bundle_version="phu-db-0.5.0",
+    manifest_sha256="338a40c436e851949d84123aea3301604c5bfe323fe15182861574c9582d0d81",
     expected_members=frozenset(
         {
             "phu-db/phu-db.json",

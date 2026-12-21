@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -394,9 +395,33 @@ def write_avg_outputs(
     annotations: AvgAnnotationResults,
     *,
     run_started_at: str | None = None,
+    relaxed_all_hits_path: Path | None = None,
+    strict_all_hits_path: Path | None = None,
 ) -> tuple[Path, ...]:
-    """Write the AVG tables and publish their completion manifest."""
+    """Write AVG tables and publish their completion manifest.
+
+    When ``keep_hits`` is enabled, both paths must identify hit files from the
+    current annotation run. They are copied into the staged output before it
+    is published; files already in the output folder are not assumed current.
+    """
+    hit_sources = (relaxed_all_hits_path, strict_all_hits_path)
+    if config.keep_hits and any(path is None for path in hit_sources):
+        raise ValueError(
+            "both current-run all-hit paths are required when keep_hits is True"
+        )
+    if not config.keep_hits and any(path is not None for path in hit_sources):
+        raise ValueError("all-hit paths require keep_hits to be True")
+    if config.keep_hits:
+        for path in hit_sources:
+            if not Path(path).is_file():
+                raise FileNotFoundError(f"All-hit file not found: {path}")
+
     with _stage_avg_outputs(config.output_folder) as staged:
+        if config.keep_hits:
+            detailed = staged / "detailed"
+            detailed.mkdir(parents=True, exist_ok=True)
+            for track, source in zip(("relaxed", "strict"), hit_sources):
+                shutil.copyfile(source, detailed / f"hmm-hits-{track}.tsv.gz")
         paths = _write_avg_outputs(
             replace(config, output_folder=staged),
             prediction,

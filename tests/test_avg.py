@@ -575,3 +575,112 @@ def test_run_avg_honours_phu_cache_off(monkeypatch, tmp_path, env, expected):
     avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, output_folder=tmp_path / "out"))
 
     assert seen["use_cache"] is expected
+
+
+@pytest.mark.parametrize("inside_output", [True, False])
+def test_write_avg_outputs_publishes_explicit_current_hits(
+    monkeypatch, tmp_path, inside_output
+):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">contig-1\nATG\n")
+    out = tmp_path / "out"
+    detailed = out / "detailed"
+    detailed.mkdir(parents=True)
+    targets = [detailed / f"hmm-hits-{track}.tsv.gz" for track in ("relaxed", "strict")]
+    for path in targets:
+        path.write_bytes(b"old hits")
+    sources = (
+        targets if inside_output else [tmp_path / "relaxed.gz", tmp_path / "strict.gz"]
+    )
+    for path, content in zip(sources, (b"current relaxed", b"current strict")):
+        path.write_bytes(content)
+    monkeypatch.setattr(avg, "_write_avg_outputs", _mock_avg_outputs)
+
+    avg.write_avg_outputs(
+        avg.AvgConfig(input_contigs=contigs, output_folder=out, keep_hits=True),
+        None,
+        None,
+        relaxed_all_hits_path=sources[0],
+        strict_all_hits_path=sources[1],
+    )
+
+    assert [path.read_bytes() for path in targets] == [
+        b"current relaxed",
+        b"current strict",
+    ]
+    assert (out / ".phu" / "run.json").exists()
+
+
+def test_write_avg_outputs_removes_stale_hits_when_not_retained(monkeypatch, tmp_path):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">contig-1\nATG\n")
+    out = tmp_path / "out"
+    detailed = out / "detailed"
+    detailed.mkdir(parents=True)
+    stale = [detailed / f"hmm-hits-{track}.tsv.gz" for track in ("relaxed", "strict")]
+    for path in stale:
+        path.write_bytes(b"stale")
+    monkeypatch.setattr(avg, "_write_avg_outputs", _mock_avg_outputs)
+
+    avg.write_avg_outputs(
+        avg.AvgConfig(input_contigs=contigs, output_folder=out), None, None
+    )
+
+    assert all(not path.exists() for path in stale)
+    assert (out / ".phu" / "run.json").exists()
+
+
+def test_write_avg_outputs_requires_current_hit_sources(tmp_path):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">contig-1\nATG\n")
+    out = tmp_path / "out"
+    manifest = out / ".phu" / "run.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("previous")
+    keep = avg.AvgConfig(input_contigs=contigs, output_folder=out, keep_hits=True)
+    discard = avg.AvgConfig(input_contigs=contigs, output_folder=out)
+    existing = tmp_path / "relaxed.gz"
+    existing.write_bytes(b"current")
+
+    with pytest.raises(ValueError, match="both current-run"):
+        avg.write_avg_outputs(keep, None, None, relaxed_all_hits_path=existing)
+    with pytest.raises(FileNotFoundError, match="All-hit file not found"):
+        avg.write_avg_outputs(
+            keep,
+            None,
+            None,
+            relaxed_all_hits_path=existing,
+            strict_all_hits_path=tmp_path / "missing.gz",
+        )
+    with pytest.raises(ValueError, match="require keep_hits"):
+        avg.write_avg_outputs(discard, None, None, relaxed_all_hits_path=existing)
+    assert manifest.read_text() == "previous"
+
+
+def test_write_avg_outputs_failure_does_not_publish_staged_hits(monkeypatch, tmp_path):
+    contigs = tmp_path / "contigs.fna"
+    contigs.write_text(">contig-1\nATG\n")
+    out = tmp_path / "out"
+    detailed = out / "detailed"
+    detailed.mkdir(parents=True)
+    hits = [detailed / f"hmm-hits-{track}.tsv.gz" for track in ("relaxed", "strict")]
+    for path in hits:
+        path.write_bytes(b"current")
+    manifest = out / ".phu" / "run.json"
+    manifest.parent.mkdir()
+    manifest.write_text("previous")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("writing failed")
+
+    monkeypatch.setattr(avg, "_write_avg_outputs", fail)
+    with pytest.raises(RuntimeError, match="writing failed"):
+        avg.write_avg_outputs(
+            avg.AvgConfig(input_contigs=contigs, output_folder=out, keep_hits=True),
+            None,
+            None,
+            relaxed_all_hits_path=hits[0],
+            strict_all_hits_path=hits[1],
+        )
+    assert [path.read_bytes() for path in hits] == [b"current", b"current"]
+    assert not manifest.exists()

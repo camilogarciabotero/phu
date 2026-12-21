@@ -89,8 +89,9 @@ stale files are removed automatically.
 
 ## Debug diagnostics
 
-The workflow commands (`screen`, `jack`, `cluster`, `avger`,
-`normalize-lineage`, `simplify-taxa`) accept `--verbose` and `--quiet`.
+All four main commands (`screen`, `jack`, `avger`, and `cluster`) accept
+`--verbose` and `--quiet`. The `normalize-lineage` utility and its deprecated
+predecessor `simplify-taxa` also accept both options.
 Preserve the complete command, version, input identifiers, database status,
 and error output when reporting a reproducible problem.
 

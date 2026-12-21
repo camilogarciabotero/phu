@@ -5,7 +5,9 @@ import hashlib
 import json
 import sys
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from io import StringIO
 from pathlib import Path
@@ -38,7 +40,7 @@ from phu.core.gene_prediction import (
     prediction_cache_enabled,
 )
 from phu.db.binary import build_binary_models, has_binary_models
-from phu.db.bundle import bundle_provenance, resolve_db
+from phu.db.bundle import bundle_provenance, install_lock, resolve_db
 from phu.db.phrog import ANNOTATIONS_FILE, read_phrog_annotations
 from phu.core.progress import ProgressReporter
 
@@ -120,53 +122,58 @@ def run_avg(
     database_task = reporter.start_task("Checking AVG databases")
     run_started_at = datetime.now(timezone.utc).isoformat()
     try:
-        require_databases(config.phrog)
-        reporter.succeed_task(database_task)
-        # Normally done by `phu dbs prepare`; a first run without it does it
-        # here, as a step of its own so the wait is explained.
-        searched = ("pfam", "kofam", "dbcan") + (("phrog",) if config.phrog else ())
-        if not all(has_binary_models(name) for name in searched):
-            binary_task = reporter.start_task("Building fast-loading models (one time)")
-            for name in searched:
-                build_binary_models(name)
-            reporter.succeed_task(binary_task)
-        prediction_task = reporter.start_task("Predicting proteins")
-        prediction = get_or_predict_proteins(
-            PredictionInputs(
-                input_contigs=config.input_contigs,
-                mode=config.mode,
-                min_gene_len=config.min_gene_len,
-                min_protein_len_aa=config.min_protein_len_aa,
-                translation_table=config.translation_table,
-            ),
-            use_cache=prediction_cache_enabled(),
-            threads=config.threads,
-        )
-        reporter.succeed_task(prediction_task)
-        annotation_task = reporter.start_task("Annotating proteins")
-        annotations = annotate_avg_tracks(
-            prediction.proteins_path,
-            threads=config.threads,
-            scoring_evalue=config.scoring_evalue,
-            keep_all_hits=config.keep_hits,
-            relaxed_all_hits_path=(
-                config.output_folder / "detailed" / "hmm-hits-relaxed.tsv.gz"
+        with _stage_avg_outputs(config.output_folder) as staged:
+            require_databases(config.phrog)
+            reporter.succeed_task(database_task)
+            # Normally done by `phu dbs prepare`; a first run without it does it
+            # here, as a step of its own so the wait is explained.
+            searched = ("pfam", "kofam", "dbcan") + (("phrog",) if config.phrog else ())
+            if not all(has_binary_models(name) for name in searched):
+                binary_task = reporter.start_task("Building fast-loading models (one time)")
+                for name in searched:
+                    build_binary_models(name)
+                reporter.succeed_task(binary_task)
+            prediction_task = reporter.start_task("Predicting proteins")
+            prediction = get_or_predict_proteins(
+                PredictionInputs(
+                    input_contigs=config.input_contigs,
+                    mode=config.mode,
+                    min_gene_len=config.min_gene_len,
+                    min_protein_len_aa=config.min_protein_len_aa,
+                    translation_table=config.translation_table,
+                ),
+                use_cache=prediction_cache_enabled(),
+                threads=config.threads,
             )
-            if config.keep_hits
-            else None,
-            strict_all_hits_path=(
-                config.output_folder / "detailed" / "hmm-hits-strict.tsv.gz"
+            reporter.succeed_task(prediction_task)
+            annotation_task = reporter.start_task("Annotating proteins")
+            annotations = annotate_avg_tracks(
+                prediction.proteins_path,
+                threads=config.threads,
+                scoring_evalue=config.scoring_evalue,
+                keep_all_hits=config.keep_hits,
+                relaxed_all_hits_path=(
+                    staged / "detailed" / "hmm-hits-relaxed.tsv.gz"
+                )
+                if config.keep_hits
+                else None,
+                strict_all_hits_path=(
+                    staged / "detailed" / "hmm-hits-strict.tsv.gz"
+                )
+                if config.keep_hits
+                else None,
+                phrog=config.phrog,
+                min_coverage=config.min_coverage,
             )
-            if config.keep_hits
-            else None,
-            phrog=config.phrog,
-            min_coverage=config.min_coverage,
-        )
-        reporter.succeed_task(annotation_task)
-        output_task = reporter.start_task("Writing AVG results")
-        outputs = write_avg_outputs(
-            config, prediction, annotations, run_started_at=run_started_at
-        )
+            reporter.succeed_task(annotation_task)
+            output_task = reporter.start_task("Writing AVG results")
+            outputs = _write_avg_outputs(
+                replace(config, output_folder=staged),
+                prediction,
+                annotations,
+                run_started_at=run_started_at,
+            )
+        outputs = tuple(config.output_folder / path.relative_to(staged) for path in outputs)
         reporter.succeed_task(output_task)
         return AvgRunResult(
             prediction=prediction, annotations=annotations, outputs=outputs
@@ -350,7 +357,54 @@ def _output_info(
     return "\n".join(lines)
 
 
+@contextmanager
+def _stage_avg_outputs(output_folder: Path) -> Iterator[Path]:
+    """Serialize reruns and publish the completion manifest only after the data."""
+    manifest = Path(".phu/run.json")
+    with install_lock(output_folder / ".phu"):
+        (output_folder / manifest).unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".avger-", dir=output_folder) as workdir:
+            staged = Path(workdir)
+            yield staged
+            hit_files = (
+                Path("detailed/hmm-hits-relaxed.tsv.gz"),
+                Path("detailed/hmm-hits-strict.tsv.gz"),
+            )
+            stale_hits = [
+                relative for relative in hit_files if not (staged / relative).exists()
+            ]
+            for source in sorted(staged.rglob("*")):
+                relative = source.relative_to(staged)
+                if not source.is_file() or relative == manifest:
+                    continue
+                target = output_folder / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source.replace(target)
+            # A successful rerun without --keep-hits must not expose old hits.
+            for relative in stale_hits:
+                (output_folder / relative).unlink(missing_ok=True)
+            (staged / manifest).replace(output_folder / manifest)
+
+
 def write_avg_outputs(
+    config: AvgConfig,
+    prediction: CacheArtifact,
+    annotations: AvgAnnotationResults,
+    *,
+    run_started_at: str | None = None,
+) -> tuple[Path, ...]:
+    """Write the AVG tables and publish their completion manifest."""
+    with _stage_avg_outputs(config.output_folder) as staged:
+        paths = _write_avg_outputs(
+            replace(config, output_folder=staged),
+            prediction,
+            annotations,
+            run_started_at=run_started_at,
+        )
+    return tuple(config.output_folder / path.relative_to(staged) for path in paths)
+
+
+def _write_avg_outputs(
     config: AvgConfig,
     prediction: CacheArtifact,
     annotations: AvgAnnotationResults,

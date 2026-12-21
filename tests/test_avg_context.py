@@ -237,3 +237,31 @@ def test_failed_context_export_stops_calling(monkeypatch, tmp_path):
     monkeypatch.setattr(avg, "write_genbank", broken)
     with pytest.raises(OSError, match="disk full"):
         _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
+
+
+def test_failed_rerun_does_not_publish_partial_results(monkeypatch, tmp_path):
+    from test_avg import _phrog_outputs
+    from phu.commands import avger as avg
+
+    _, out = _phrog_outputs(monkeypatch, tmp_path, "phrog_2")
+    manifest = out / ".phu" / "run.json"
+    assert json.loads(manifest.read_text())["completion_state"] == "completed"
+    paths = [out / "avg-predictions.tsv", *(out / "detailed" / name for name in CONTEXT_FILES)]
+    original = {path: path.read_bytes() for path in paths}
+
+    def broken(records, path):
+        assert not manifest.exists()
+        path.write_text("partial")
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(avg, "write_genbank", broken)
+        with pytest.raises(OSError, match="disk full"):
+            _phrog_outputs(patch, tmp_path, "phrog_1")
+
+    assert not manifest.exists()
+    assert {path: path.read_bytes() for path in paths} == original
+    assert not list(out.glob(".avger-*"))
+
+    _phrog_outputs(monkeypatch, tmp_path, "phrog_1")
+    assert json.loads(manifest.read_text())["completion_state"] == "completed"

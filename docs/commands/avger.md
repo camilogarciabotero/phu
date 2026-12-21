@@ -424,6 +424,11 @@ The family of each candidate is added to `avg-predictions.tsv` and
 size in windows and contigs). Window and family means, counts, and pass status
 are recorded in `context-neighborhoods.tsv`.
 
+AVGer stages its output before publishing it. When rerunning into an existing
+output folder, the previous completion manifest is removed before work starts.
+Treat the output as complete only when `.phu/run.json` exists and reports
+`completion_state: completed`; a failed rerun can leave older result files behind.
+
 Context and rescue are required in both the CLI and Python API. The previous
 `--no-context` and `--context` switches and the Python `context` option have
 been removed. If context computation or export fails, the command fails

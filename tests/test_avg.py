@@ -11,6 +11,13 @@ from phu.avger.annotation import AnnotationHit, AnnotationResults
 from phu.core.gene_prediction import CacheArtifact, PredictedGene
 
 
+def _mock_avg_outputs(config, *args, **kwargs):
+    manifest = config.output_folder / ".phu" / "run.json"
+    manifest.parent.mkdir()
+    manifest.write_text("{}")
+    return ()
+
+
 def test_avg_config_defaults_and_validation(tmp_path: Path):
     input_contigs = tmp_path / "contigs.fna"
     input_contigs.write_text(">contig-1\nATG\n")
@@ -55,7 +62,7 @@ def test_run_avg_reuses_prediction_cache_and_passes_track_paths(monkeypatch, tmp
     monkeypatch.setattr(avg, "require_databases", lambda phrog: None)
     monkeypatch.setattr(avg, "has_binary_models", lambda name: True)
     monkeypatch.setattr(avg, "get_or_predict_proteins", lambda *args, **kwargs: prediction)
-    monkeypatch.setattr(avg, "write_avg_outputs", lambda *args, **kwargs: ())
+    monkeypatch.setattr(avg, "_write_avg_outputs", _mock_avg_outputs)
     monkeypatch.setattr(
         avg,
         "annotate_avg_tracks",
@@ -64,7 +71,7 @@ def test_run_avg_reuses_prediction_cache_and_passes_track_paths(monkeypatch, tmp
         ),
     )
 
-    result = avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, keep_hits=True))
+    result = avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, output_folder=tmp_path / "out", keep_hits=True))
 
     assert result.prediction.cache_hit is True
     assert calls["relaxed_all_hits_path"].name == "hmm-hits-relaxed.tsv.gz"
@@ -248,7 +255,7 @@ def _phrog_outputs(monkeypatch, tmp_path, strict_ids, reference=None, **config):
         AnnotationResults({}, {}, 2, 2, 0, best_phrog_by_protein=relaxed),
         AnnotationResults({}, {}, 1, 1, 0, best_phrog_by_protein=strict),
     )
-    (tmp_path / "phrog").mkdir()
+    (tmp_path / "phrog").mkdir(exist_ok=True)
     (tmp_path / "phrog" / "annotations.tsv").write_text(
         "phrog\tcolor\tannot\tcategory\n1\t#f\tintegrase\tintegration and excision\n"
         "2\t#f\tanti-restriction protein\tmoron\n"
@@ -465,12 +472,12 @@ def test_run_avg_builds_missing_binary_models_as_a_visible_step(
     monkeypatch.setattr(avg, "has_binary_models", lambda name: ready)
     monkeypatch.setattr(avg, "build_binary_models", calls.append)
     monkeypatch.setattr(avg, "get_or_predict_proteins", lambda *args, **kwargs: prediction)
-    monkeypatch.setattr(avg, "write_avg_outputs", lambda *args, **kwargs: ())
+    monkeypatch.setattr(avg, "_write_avg_outputs", _mock_avg_outputs)
     monkeypatch.setattr(
         avg, "annotate_avg_tracks", lambda *args, **kwargs: AvgAnnotationResults(empty, empty)
     )
 
-    avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, phrog=phrog))
+    avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, output_folder=tmp_path / "out", phrog=phrog))
 
     assert calls == built
     output = capsys.readouterr()
@@ -556,7 +563,7 @@ def test_run_avg_honours_phu_cache_off(monkeypatch, tmp_path, env, expected):
     monkeypatch.setattr(avg, "require_databases", lambda phrog: None)
     monkeypatch.setattr(avg, "has_binary_models", lambda name: True)
     monkeypatch.setattr(avg, "get_or_predict_proteins", fake_predict)
-    monkeypatch.setattr(avg, "write_avg_outputs", lambda *args, **kwargs: ())
+    monkeypatch.setattr(avg, "_write_avg_outputs", _mock_avg_outputs)
     monkeypatch.setattr(
         avg,
         "annotate_avg_tracks",
@@ -565,6 +572,6 @@ def test_run_avg_honours_phu_cache_off(monkeypatch, tmp_path, env, expected):
         ),
     )
 
-    avg.run_avg(avg.AvgConfig(input_contigs=input_contigs))
+    avg.run_avg(avg.AvgConfig(input_contigs=input_contigs, output_folder=tmp_path / "out"))
 
     assert seen["use_cache"] is expected

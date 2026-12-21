@@ -1,9 +1,11 @@
+import csv
+import io
 from pathlib import Path
 
 import pytest
 
 from phu.avger.tracks import annotate_avg_tracks
-from phu.avger.annotation import AnnotationConfig, AnnotationResults
+from phu.avger.annotation import AnnotationConfig, AnnotationHit, AnnotationResults, _write_hit
 
 
 def empty_results():
@@ -50,3 +52,21 @@ def test_avg_annotation_requires_both_raw_hit_paths():
             keep_all_hits=True,
             relaxed_all_hits_path=Path("relaxed.tsv"),
         )
+
+
+@pytest.mark.parametrize(
+    ("threshold", "expected"),
+    [(1e-15, "1e-15"), (42.5, "42.5"), (None, "")],
+)
+def test_hit_threshold_serialization_preserves_small_values(threshold, expected):
+    hit = AnnotationHit(
+        protein_id="p", contig_id="c", database="dbcan", model_id="m",
+        model_accession="m", score_type="full", effective_score=50, full_score=50,
+        domain_score=None, evalue=1e-20, hmm_from=None, hmm_to=None,
+        target_from=None, target_to=None, threshold_source="dbcan_domain_evalue_coverage",
+        threshold_value=threshold,
+    )
+    output = io.StringIO()
+    _write_hit(csv.writer(output), hit)
+
+    assert next(csv.reader(io.StringIO(output.getvalue())))[-1] == expected

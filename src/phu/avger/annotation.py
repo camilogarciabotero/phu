@@ -581,7 +581,7 @@ def _write_hit(writer, record: AnnotationHit) -> None:
             "" if record.target_from is None else str(record.target_from),
             "" if record.target_to is None else str(record.target_to),
             record.threshold_source,
-            "" if record.threshold_value is None else f"{record.threshold_value:.6f}",
+            "" if record.threshold_value is None else f"{record.threshold_value:.6g}",
         ]
     )
 

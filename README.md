@@ -97,13 +97,13 @@ examples, and workflow guidance.
 
 ## Databases
 
-`screen`, `jack` and `avger` use reference databases: Pfam, KOfam, PHROG, ECOD, dbCAN and the CheckAMG AVG tables. `phu` ships them as one pinned and checksummed bundle, [`phu-db`](https://doi.org/10.5281/zenodo.19503347), hosted on Zenodo. The bundle installs automatically the first time a command needs it, or ahead of time with:
+`screen`, `jack` and `avger` use reference databases: Pfam, KOfam, PHROG, ECOD, dbCAN and the CheckAMG AVG tables. `phu` ships them as one pinned and checksummed bundle, [`phu-db-0.5.0`](https://doi.org/10.5281/zenodo.25308600), hosted on Zenodo. The bundle installs automatically the first time a command needs it, or ahead of time with:
 
 ```bash
 phu dbs prepare
 ```
 
-The download is about 2.9 GB and shows its progress; the install needs about 20 GB of free disk while it runs and keeps about 21 GB, including fast-loading copies of the models. Useful settings:
+The download is about 3.23 GB and shows its progress. See [disk space requirements](https://camilogarciabotero.github.io/phu/databases/#what-happens-on-first-use) before installing. Useful settings:
 
 | Setting | Effect |
 | --- | --- |

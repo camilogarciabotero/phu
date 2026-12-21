@@ -74,12 +74,23 @@ app.add_typer(phrogs_app, name="phrogs", rich_help_panel="Utils")
 DBS_NOTICE = (
     "`phu dbs {name}` is no longer available: phu keeps its databases as one pinned "
     "bundle. Use `phu dbs prepare` to download, verify and install it ahead of time; "
-    "`screen` and `avger` also install it on first use. "
+    "`screen`, `jack` and `avger` also install it when they first need it. "
     "See the Databases page of the documentation."
 )
 
+try:
+    from phu.db.pins import PRODUCTION_PINS
+except ModuleNotFoundError as error:
+    if error.name != "phu.db.pins":
+        raise
+    DBS_PREPARE_EPILOG = None
+else:
+    DBS_PREPARE_EPILOG = (
+        f"Pinned bundle: {PRODUCTION_PINS.bundle_version} — {PRODUCTION_PINS.url}"
+    )
 
-@dbs_app.command("prepare")
+
+@dbs_app.command("prepare", epilog=DBS_PREPARE_EPILOG)
 def dbs_prepare(
     databases: Optional[list[str]] = typer.Argument(
         None,
@@ -116,8 +127,8 @@ def dbs_prepare(
 
     The bundle holds Pfam, KOfam, dbCAN, AVG, PHROG and ECOD.
 
-    Optional: `screen` and `avger` install the bundle on first use. Run this
-    first on a login node, or before submitting many jobs at once.
+    `screen`, `jack` and `avger` install the bundle when they first need it.
+    Run this first on a login node, or before submitting many jobs at once.
     """
     if databases or all_dbs:
         typer.echo(

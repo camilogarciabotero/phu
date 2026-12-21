@@ -5,6 +5,10 @@ behavior in the unreleased branch and may change before a release.
 
 ## Unreleased
 
+- PHU now installs [phu-db 0.5.0](https://doi.org/10.5281/zenodo.25308600).
+  It updates Pfam from 37.0 to 39.0 (53,275 models); the other upstream
+  database releases are unchanged.
+
 ## 0.10.1 — 2026-12-19
 
 ### avger

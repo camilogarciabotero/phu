@@ -1,9 +1,9 @@
 {
-  "bundle_version": "phu-db-0.4.0",
+  "bundle_version": "phu-db-0.5.0",
   "layout_version": 1,
   "generator": {
     "name": "phu-db-prep",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "bundle": {
     "name": "phu-db.tar.gz",
@@ -19,16 +19,16 @@
     "pfam": {
       "provenance": "fetch",
       "redistribution": "pin-only",
-      "upstream_version": "37.0",
+      "upstream_version": "39.0",
       "license": "CC0-1.0",
       "citation": "Mistry J, et al. Nucleic Acids Res. 2021;49(D1):D412-D419.",
       "layout_dir": "pfam",
       "sources": [
         {
           "name": "Pfam-A.hmm.gz",
-          "url": "https://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam37.0/Pfam-A.hmm.gz",
-          "sha256": "66f57012fe5825c82f2e31447d7a8026367e1ca9e5e91b4b716c594c268db69b",
-          "bytes": 310495632
+          "url": "https://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam39.0/Pfam-A.hmm.gz",
+          "sha256": "277356d1ceeba7ed3fc554bfe0ad58fdd87e52c26c1cf490cc90610dbc098f0e",
+          "bytes": 658389433
         }
       ],
       "steps": [
@@ -38,9 +38,9 @@
         {
           "path": "profiles.hmm",
           "format": "hmm",
-          "bytes": 1694833729,
-          "sha256": "827d458228d87f97328d6fb937b3bae33d8fc3dd735daa4ce711fec7b957acea",
-          "count": 21979
+          "bytes": 3647010479,
+          "sha256": "4f86f23f7d673cf64e35a786dd89c0159fb6cafafd5301615162af9927b3c243",
+          "count": 53275
         }
       ],
       "validation": {
